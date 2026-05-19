@@ -1,3 +1,13 @@
+# 末班邮差 (Last Post)
+
+> A narrative walking game about a postman's final night before the end. Godot 4.6 / GDScript.
+
+[![Tests](https://github.com/qingpu0204-ux/Last-Post/actions/workflows/tests.yml/badge.svg)](https://github.com/qingpu0204-ux/Last-Post/actions/workflows/tests.yml)
+
+Project state: **Pre-Production / VS Sprint 1**. See `production/session-state/active.md`.
+
+---
+
 <p align="center">
   <h1 align="center">Claude Code Game Studios</h1>
   <p align="center">

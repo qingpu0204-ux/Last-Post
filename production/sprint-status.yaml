@@ -43,11 +43,11 @@ stories:
     name: "CI 首次绿（gdUnit4-action）"
     file: "production/stories/vs1-04-ci-first-green.md"
     priority: must-have
-    status: ready-for-dev
+    status: done
     owner: "godot-gdscript-specialist"
     estimate_days: 0.5
     blocker: ""
-    completed: ""
+    completed: "2026-05-19"
 
   - id: "VS1-05"
     name: "A 信件数据状态机骨架 + GdUnit4 测试"

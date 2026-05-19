@@ -1,6 +1,8 @@
 # Active Session State — 末班邮差
 
-*Last updated: 2026-05-19（Pre-Production gate PASS；stage.txt → Pre-Production）*
+*Last updated: 2026-05-19（Sprint 1 起跑；VS1-04 CI 首次绿）*
+
+[![Tests](https://github.com/qingpu0204-ux/Last-Post/actions/workflows/tests.yml/badge.svg)](https://github.com/qingpu0204-ux/Last-Post/actions/workflows/tests.yml)
 
 ## Stage
 
@@ -8,7 +10,11 @@
 
 ## Current Task
 
-✅ **Pre-Production gate PASS** — 4 项 conditions 已全部收敛落地。
+✅ **VS1-04 CI 首次绿** — 2026-05-19 落地。run #2 = 46s SUCCESS（commit `8e490a3`）。  
+   Run URL: https://github.com/qingpu0204-ux/Last-Post/actions/runs/26082792363  
+   解锁：VS1-05（信件状态机）+ VS1-08（时段枚举）。
+
+> 历史里程碑见下方"Pre-Production Gate"小节。
 
 ## Pre-Production Gate（2026-05-19 PASS 路径）
 
