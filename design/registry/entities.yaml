@@ -1,0 +1,554 @@
+# Game World Entity Registry
+#
+# PURPOSE: Single source of truth for all named game-world facts that appear
+# in more than one document. Skills check this before writing new content to
+# detect cross-doc inconsistencies at authoring time.
+#
+# RULES:
+#   - Only register facts that cross system boundaries. Internal-only facts
+#     (a formula used in one GDD only) do NOT need to be registered.
+#   - Never delete entries — set status: deprecated instead.
+#   - When a value changes: update the value, set revised: to today's date,
+#     and add a comment with the old value and which GDD changed it.
+#   - source: is the authoritative GDD — the one that "owns" this fact.
+#     Other GDDs that reference it list themselves in referenced_by.
+#   - When a new GDD references an existing entry, append its path to
+#     referenced_by. Do not create a duplicate entry.
+#
+# WRITTEN BY: /design-system (Phase 5 — after GDD sections are approved)
+#             /consistency-check (when resolving conflicts)
+# READ BY:    /design-system (Phase 2 — before authoring begins, and after
+#               Section C/D writes to conflict-check new entities/formulas)
+#             /consistency-check (primary input — grep-first, GDD-second)
+#             /review-all-gdds (Phase 1 — baseline for Phase 2 checks)
+#             /architecture-review (data structure and interface validation)
+#
+# SEARCH PATTERNS (for skills using Grep):
+#   All entity names:        Grep pattern="^  - name:" path="design/registry/entities.yaml"
+#   Specific entity:         Grep pattern="  - name: goblin" path="design/registry/entities.yaml"
+#   All items:               Grep pattern="^  - name:" path="design/registry/entities.yaml" (items section)
+#   What combat.md owns:     Grep pattern="source: design/gdd/combat.md"
+#   What inventory.md uses:  Grep pattern="referenced_by.*inventory"
+#   All gold values:          Grep pattern="value_gold:"
+#   Deprecated entries:      Grep pattern="status: deprecated"
+#
+# FORMAT: YAML. Consistent indentation is critical for grep reliability.
+#   Sections: entities | items | formulas | constants
+#   Each entry: name, status, source, referenced_by[], attributes{}, added, revised
+
+version: 1
+last_updated: "2026-05-16"
+
+# ─── ENTITIES ────────────────────────────────────────────────────────────────
+# Named game-world objects: enemies, NPCs, characters, factions, bosses.
+# Register an entity here when it appears in more than one GDD — e.g., an
+# enemy defined in combat.md that also drops items listed in inventory.md.
+#
+# Required fields: name, status, source, referenced_by, added
+# Attribute fields: any key stats that could appear in another GDD
+#   (health, damage, drops, faction, etc.)
+
+entities: []
+
+# Example (remove when first real entry is added):
+#
+# entities:
+#   - name: goblin
+#     status: active              # active | deprecated
+#     source: design/gdd/combat.md
+#     referenced_by:
+#       - design/gdd/combat.md
+#       - design/gdd/inventory.md
+#     health: 40
+#     damage: 8
+#     drops:
+#       - item: goblin_arm        # must match an entry in items section
+#         qty: 1
+#         drop_rate: 0.8          # 0.0–1.0
+#     added: 2026-03-26
+#     revised: ""
+
+
+# ─── ITEMS ───────────────────────────────────────────────────────────────────
+# Named collectables, equipment, consumables, crafting materials, currency.
+# Register an item when its name or value appears in more than one GDD.
+#
+# Required fields: name, status, source, referenced_by, added
+# Attribute fields: value_gold, weight, stackable, category, and any stat
+#   modifiers that another system (e.g., economy, crafting) might reference.
+
+items: []
+
+# Example:
+#
+# items:
+#   - name: goblin_arm
+#     status: active
+#     source: design/gdd/combat.md   # drop defined in combat GDD
+#     referenced_by:
+#       - design/gdd/combat.md
+#       - design/gdd/inventory.md    # inventory GDD lists its weight/stack rules
+#       - design/gdd/economy.md      # economy GDD references its sell price
+#     value_gold: 5
+#     weight: 1
+#     stackable: true
+#     category: crafting_material
+#     added: 2026-03-26
+#     revised: ""
+
+
+# ─── FORMULAS ────────────────────────────────────────────────────────────────
+# Named calculations with defined variables and output ranges.
+# Register a formula when its output feeds into another system's input,
+# or when another GDD references it by name.
+#
+# Required fields: name, status, source, referenced_by, variables[],
+#   output_range[min, max], added
+# Optional: expression (the actual formula), notes
+
+formulas:
+  - name: letter_availability_predicate
+    status: active
+    source: design/gdd/letter-data-system.md
+    referenced_by:
+      - design/gdd/letter-data-system.md
+      - design/gdd/time-calendar.md  # added 2026-05-16: day_started trigger + 秋末 carve-out
+    variables:
+      - current_day
+      - letter.available_day
+      - letter.requires_letter_ids
+      - letter.state
+    output_range: [false, true]
+    expression: "current_day >= available_day AND all(l.state in {delivered, archived} for l in requires_letter_ids) AND letter.state == locked"
+    notes: "Evaluated on day_started for every letter in `locked` state. True → state transitions to available_at_office. (L1 in letter-data-system.md)"
+    added: 2026-05-14
+    revised: ""
+
+  - name: letter_expiry_predicate
+    status: active
+    source: design/gdd/letter-data-system.md
+    referenced_by:
+      - design/gdd/letter-data-system.md
+      - design/gdd/time-calendar.md  # added 2026-05-16: day_ended trigger + 帧序契约
+    variables:
+      - current_day
+      - letter.expires_day
+      - letter.state
+    output_range: [false, true]
+    expression: "expires_day != -1 AND current_day > expires_day AND letter.state in {available_at_office, in_postman_bag}"
+    notes: "Evaluated on day_ended. True → state transitions to expired. expires_day = -1 means never expires. (L2)"
+    added: 2026-05-14
+    revised: ""
+
+  - name: emotional_weather_tiebreak
+    status: active
+    source: design/gdd/letter-data-system.md
+    referenced_by:
+      - design/gdd/letter-data-system.md
+      - design/gdd/time-calendar.md  # added 2026-05-16: delivered_at_timestamp ↔ in_game_seconds 直读契约
+    variables:
+      - letter.emotional_intensity
+      - letter.delivered_at_timestamp
+    output_range: [null, "one LetterResource"]
+    expression: "argmax(candidates, key=(emotional_intensity DESC, delivered_at_timestamp DESC))"
+    notes: "Chooses which letter's WeatherOverrideEffect applies tonight when multiple delivered today carry weather overrides. Later-delivered wins ties at equal intensity. (L3)"
+    added: 2026-05-14
+    revised: ""
+
+  - name: effect_execution_order
+    status: active
+    source: design/gdd/letter-data-system.md
+    referenced_by:
+      - design/gdd/letter-data-system.md
+    variables:
+      - letter.on_delivered_effects
+      - EFFECT_PRIORITY
+    output_range: ["empty list", "ordered list of LetterEffect"]
+    expression: "stable_sort(on_delivered_effects, key=EFFECT_PRIORITY[type(e)])"
+    notes: "EFFECT_PRIORITY = {Keepsake:1, PathChange:2, WeatherOverride:3, LetterUnlock:4}. Stable sort preserves authoring order for same-type effects. (L4)"
+    added: 2026-05-14
+    revised: ""
+
+  - name: leave_trigger_resolution
+    status: active
+    source: design/gdd/resident-profile.md
+    referenced_by:
+      - design/gdd/resident-profile.md
+    variables:
+      - current_day
+      - resident.status
+      - resident.leaves_day
+      - scheduled_leaves
+    output_range: [false, true]
+    expression: "status == present AND ((leaves_day != -1 AND current_day >= leaves_day) OR (id in scheduled_leaves AND scheduled_leaves[id] <= current_day))"
+    notes: "R1 双轴 leave 判定。day_started 对每位 status=present 居民求值。返回 true 时按 calendar / by_letter / 并列 calendar 优先 三规则记录 leave_reason_resolved。秋末特例：current_day == autumn_total_days 的 day_ended 之后所有 status=present 直接转 archived，不再求 R1。"
+    added: 2026-05-16
+    revised: ""
+
+  - name: scheduled_leave_buffer_update
+    status: active
+    source: design/gdd/resident-profile.md
+    referenced_by:
+      - design/gdd/resident-profile.md
+      - design/gdd/letter-data-system.md  # letter_delivered 信号驱动；letter.delivered_on_day 是输入
+    variables:
+      - letter_id
+      - letter.delivered_on_day
+      - resident.leaves_trigger_by_letter
+      - day_offset
+      - scheduled_leaves
+    output_range: ["unchanged", "updated dictionary"]
+    expression: "for r in residents where r.status==present: if letter_id in r.leaves_trigger_by_letter: target_day = letter.delivered_on_day + r.leaves_trigger_by_letter[letter_id]; if target_day < scheduled_leaves.get(r.id, ∞): scheduled_leaves[r.id] = target_day"
+    notes: "R2 idempotent —— 同 letter_id 重复 emit 信号只取首次结果，且只在 target_day 比已有更早时更新（确保 R1 取更早轴的语义）。letter-data 零侵入：本规则订阅已有 letter_delivered 信号，不要求 letter-data 新增 LetterEffect 子类。"
+    added: 2026-05-16
+    revised: ""
+
+  - name: multi_resident_same_frame_leave_order
+    status: active
+    source: design/gdd/resident-profile.md
+    referenced_by:
+      - design/gdd/resident-profile.md
+    variables:
+      - triggered_residents (Array[ResidentProfile], 0–12 条)
+      - resident.id (StringName, 字典序仲裁键)
+    output_range: ["empty", "ordered list of ResidentProfile"]
+    expression: "sort(triggered_residents, key=lambda r: r.id, order=lex_asc)"
+    notes: "R3 同帧多 resident leave 排序。N=10 重放结果一致；mark_left + recipient_left 信号 emit 顺序严格按字典序；letter-data L3 同款仲裁原则。"
+    added: 2026-05-16
+    revised: ""
+
+  - name: profile_relation_lookup_with_fallback
+    status: active
+    source: design/gdd/resident-profile.md
+    referenced_by:
+      - design/gdd/resident-profile.md
+    variables:
+      - id (StringName 查找键)
+      - resident_registry (Dictionary[StringName → ResidentProfile])
+      - postman_relation_matrix.entries (Array[RelationEntry])
+    output_range: ["ResidentProfile / RelationEntry", "PlaceholderResident / PlaceholderRelationEntry"]
+    expression: "get_profile(id): real-id Dictionary lookup → alias scan → PlaceholderResident; get_relation(s, r): linear scan entries → PlaceholderRelationEntry"
+    notes: "R4 三级 fallback 算法（与 letter-data § 5c Save Migration via Aliases 算法 step 1+2+3 同款）。dev push_warning, release log only. 平均 O(1) lookup + O(N=12) linear，接口契约 P95 ≤ 0.05 ms。"
+    added: 2026-05-16
+    revised: ""
+
+# Example:
+#
+# formulas:
+#   - name: damage_formula
+#     status: active
+#     source: design/gdd/combat.md
+#     referenced_by:
+#       - design/gdd/combat.md
+#       - design/gdd/progression.md   # progression GDD scales attack variable
+#     variables:
+#       - attack
+#       - defense
+#       - crit_chance
+#       - crit_multiplier
+#     output_range: [0, 999]
+#     expression: "max(0, attack - defense) * (1 + crit_chance * crit_multiplier)"
+#     notes: "Output feeds into health-system damage intake. Min is 0 (armour
+#       can absorb all damage). Max is uncapped in formula but tuning knob
+#       damage_cap in combat.md clamps at 999."
+#     added: 2026-03-26
+#     revised: ""
+
+
+# ─── CONSTANTS ───────────────────────────────────────────────────────────────
+# Named numerical values referenced across multiple systems.
+# Register a constant when it is defined in one GDD but another GDD must
+# agree with it (e.g., gold carry limit defined in economy but checked in
+# inventory, or base inventory slots defined in inventory but displayed in HUD).
+#
+# Required fields: name, status, source, referenced_by, value, unit, added
+
+constants:
+  - name: autumn_total_days
+    status: active
+    source: design/gdd/letter-data-system.md
+    referenced_by:
+      - design/gdd/letter-data-system.md
+      - design/gdd/time-calendar.md  # added 2026-05-16: DayManager.current_day 上界 + season_ended 触发条件 + Tuning Knob 同值锁
+    value: 25
+    unit: days
+    notes: "Total length of the autumn MVP season. Letter `available_day` and `expires_day` must be in [1, autumn_total_days]. time-calendar.md 也持有此值作为 season_ended 触发边界与 DayManager.current_day 的上限。/consistency-check 会扫两个 GDD 的数值一致性。"
+    added: 2026-05-14
+    revised: 2026-05-16
+
+  - name: weather_override_intensity_floor
+    status: active
+    source: design/gdd/letter-data-system.md
+    referenced_by:
+      - design/gdd/letter-data-system.md
+    value: 3
+    unit: "intensity (1-5 scale)"
+    notes: "Letters with emotional_intensity below this floor do NOT trigger Emotional Weather override even if they carry WeatherOverrideEffect. Will be referenced by Weather & Season GDD."
+    added: 2026-05-14
+    revised: ""
+
+  - name: max_pickup_per_day
+    status: active
+    source: design/gdd/letter-data-system.md
+    referenced_by:
+      - design/gdd/letter-data-system.md
+    value: -1
+    unit: "letters (-1 = unlimited)"
+    notes: "MVP default is unlimited. Will be reconsidered when Path Events GDD is written (Open Question Q2)."
+    added: 2026-05-14
+    revised: ""
+
+  - name: effect_execution_priority
+    status: active
+    source: design/gdd/letter-data-system.md
+    referenced_by:
+      - design/gdd/letter-data-system.md
+    value: "{KeepsakeEffect:1, PathChangeEffect:2, WeatherOverrideEffect:3, LetterUnlockEffect:4}"
+    unit: priority dict
+    notes: "Order in which on_delivered_effects fire after letter_delivered signal. Downstream GDDs (Keepsake, PathEvents, Weather) must respect their position in this order when documenting subscription handling. (See L4)"
+    added: 2026-05-14
+    revised: ""
+
+  - name: emotional_tone_palette
+    status: active
+    source: design/gdd/letter-data-system.md
+    referenced_by:
+      - design/gdd/letter-data-system.md
+    value: "{tender, wistful, resigned, guarded, quietly_hopeful, bittersweet, unsettled}"
+    unit: enum set (7 values)
+    notes: "Controlled palette for letter.emotional_tone. Referenced by Inner Monologue (AI prompt construction) and Emotional Weather (tone-to-weather mapping). Changing this set affects ALL existing letter content."
+    added: 2026-05-14
+    revised: ""
+
+  - name: day_phase_palette
+    status: active
+    source: design/gdd/time-calendar.md
+    referenced_by:
+      - design/gdd/time-calendar.md
+    value: "{night, morning, forenoon, afternoon, dusk, late_night}"
+    unit: enum set (6 values)
+    notes: "DayPhase enum 锁定。time-calendar Rule 4 phase_from_hour 表派生。night 值保留供未来季节扩展，MVP 永不通过 F3 进入。Lighting GDD 暖光 LUT、Audio GDD 环境音 bank、UI Framework HUD phase 名称都必须按此 6 值对齐。改变此 enum 走 /architecture-decision ADR + /propagate-design-change。"
+    added: 2026-05-16
+    revised: ""
+
+  - name: season_palette
+    status: active
+    source: design/gdd/time-calendar.md
+    referenced_by:
+      - design/gdd/time-calendar.md
+    value: "{autumn, winter, spring, summer}"
+    unit: enum set (4 values, MVP active=autumn only)
+    notes: "Season enum 锁定。MVP 仅 autumn 有效；winter/spring/summer 为 schema 占位以避免后续迁移。Save System TimeCalendarSaveData.current_season 与 Weather & Season GDD 必须按此 4 值对齐。NewGame+ 与多季节扩展时启用其余 3 值。"
+    added: 2026-05-16
+    revised: ""
+
+  - name: listener_priority_palette
+    status: active
+    source: design/gdd/time-calendar.md
+    referenced_by:
+      - design/gdd/time-calendar.md
+      - design/gdd/letter-data-system.md  # letter-data registers HIGHEST=0 for day_started/ended priority listener
+      - design/gdd/scene-management.md  # added 2026-05-16: SceneManager priority bus 复用同款 enum 值（D7 锁）—— letter-data=HIGHEST(0) 订阅 dialogue_entered/exited/residual_state_entered/location_loaded；Save=LOWEST(999) 订阅 transition_completed
+    value: "{HIGHEST: 0, NORMAL: 100, LOWEST: 999}"
+    unit: priority constants (lower number = earlier callback)
+    notes: "DayManager.ListenerPriority enum，D5 锁定。所有下游通过 register_priority_listener(signal, callable, priority) 注册回调。约定: letter-data=HIGHEST (0), Save System=LOWEST (999), 其他下游=NORMAL (100)。同 priority 内顺序 undefined contract；如需严格顺序在 ADR 中分配独立数值 (如 90 / 110)。SceneManager 与 DayManager 共享此 palette，提供同款 register_priority_listener API。"
+    added: 2026-05-16
+    revised: 2026-05-16
+
+  - name: location_id_palette
+    status: active
+    source: design/gdd/scene-management.md
+    referenced_by:
+      - design/gdd/scene-management.md
+    value: "enum LocationID { POST_OFFICE, FAMILY_HOME, MOUNTAIN_TOP, RIVER_BANK, LI_HOUSE_DOOR, ... }（具体值集 TBD by Resident Profile + Route Planning）"
+    unit: enum (int values, MVP target ~12-15 walking locations)
+    notes: "scene-management.md D2 锁定。walking 场景的逻辑命名空间；dialogue 场景保留 letter-data 的 dialogue_scene_path 路径串（walking vs dialogue 二分）。enum int 值锁定后永不复用：删除地点 → 标记 DEPRECATED_*，旧存档兼容保障。新增地点流程：(1) enum 末尾追加 (2) LOCATION_PATHS 表追加 → 旧存档零迁移。改 enum 走 ADR + /propagate-design-change。Save / Route Planning / Path Events / Trigger / Route Map UI / Resident Profile (home_location 字段) 全部读此 enum。"
+    added: 2026-05-16
+    revised: ""
+
+  - name: location_paths_dictionary
+    status: active
+    source: design/gdd/scene-management.md
+    referenced_by:
+      - design/gdd/scene-management.md
+    value: "Dictionary[LocationID → res:// path]"
+    unit: scene path lookup table
+    notes: "scene-management.md D2 锁定。SceneManager autoload 持有的受控字典；每条 LocationID 映射到一个 .tscn 路径。删除 .tscn 文件 → 路径表标记 DEPRECATED_* 而非 删除；deserialize 看到 DEPRECATED 走 fallback 到 FAMILY_HOME。"
+    added: 2026-05-16
+    revised: ""
+
+  - name: transition_style_palette
+    status: active
+    source: design/gdd/scene-management.md
+    referenced_by:
+      - design/gdd/scene-management.md
+    value: "enum TransitionStyle { FADE_BLACK (0.4s out + 0.4s in), FADE_DISSOLVE (0.6s), FADE_HOLD_BLACK (0.6s + N s hold + 0.6s, N=1.0 默认), INSTANT (0s), CINEMATIC (0.6s + payload.duration + 0.6s) }"
+    unit: enum + duration table
+    notes: "scene-management.md D3 锁定。SceneManager.transition_to(location, style, payload) 唯一切换入口；CINEMATIC 是 3 段式 (fade-out → 持续黑屏 + payload.scene 播放 + fade-in)，仅 walk-home 使用 (payload.duration=2.0s 与 walk_home_cinematic_duration_seconds 跨锁)。改 enum 走 ADR。调用规则表 (哪个场景类型用哪个 style) 由 architecture phase 的 control manifest 治理。"
+    added: 2026-05-16
+    revised: ""
+
+  - name: scene_manager_save_schema
+    status: active
+    source: design/gdd/scene-management.md
+    referenced_by:
+      - design/gdd/scene-management.md
+      - design/gdd/save-load.md  # provisional contract — save-load.md 待写时必须将本 schema 列入其 § Schema 表并写入 SaveData root 的 scene_manager: 子键
+    value: "class_name SceneManagerSaveData extends Resource { version: int (CURRENT=1, MIN_SUPPORTED=1), current_scene_id: Variant (int LocationID OR String dialogue path), spawn_point: Vector2, facing: Vector2, return_to_location_id: int (-1=NONE) }"
+    unit: typed Resource serialization schema
+    notes: "scene-management.md D6 锁定 + Rule 7 Save / Load Serialization。Provisional contract for save-load.md。序列化时机：Save System day_ended priority listener (LOWEST=999) 调 SceneManager.serialize()。预算 ≤ 0.5 ms。version 配 MIN_SUPPORTED_VERSION 双锚点协议 (与 letter-data / time-calendar 同款)。return_to_location_id != -1 即 letter-data dialogue_resume_required 协议触发。"
+    added: 2026-05-16
+    revised: ""
+
+  - name: walk_home_cinematic_duration_seconds
+    status: active
+    source: design/gdd/time-calendar.md
+    referenced_by:
+      - design/gdd/time-calendar.md
+      - design/gdd/scene-management.md  # added 2026-05-16: scene-management Tuning Knob 同名跨锁 (D3 CINEMATIC payload.duration 默认值) — /consistency-check 扫描点
+    value: 2.0
+    unit: seconds (range 1.0–3.0)
+    notes: "time-calendar Rule 5 D1 锁定 walk-home 步行剪影时长；scene-management D3 + § Tuning Knobs 复用同名 Knob 作为 CINEMATIC TransitionStyle 的 payload.duration 默认值。两 GDD 数值必须同步，/consistency-check 扫描两处一致性。"
+    added: 2026-05-16
+    revised: ""
+
+  - name: mvp_resident_count
+    status: active
+    source: design/gdd/resident-profile.md
+    referenced_by:
+      - design/gdd/resident-profile.md
+    value: 12
+    unit: residents
+    notes: "MVP 居民总数。Pillar 2 design test 锁（10 vs 12 见 D-RP1，本 GDD 选 12 侧重多样性）。Section G Tuning Knobs 安全范围 8–18；超 12 走 narrative-director 审批。下游 letter-data sender_id/recipient_id 引用集合上限 = 12 + 1 (the_postman)。"
+    added: 2026-05-16
+    revised: ""
+
+  - name: resident_status_palette
+    status: active
+    source: design/gdd/resident-profile.md
+    referenced_by:
+      - design/gdd/resident-profile.md
+    value: "{present, left, deceased, archived}"
+    unit: enum set (4 values)
+    notes: "ResidentStatus enum 锁定。letter-data unreachable_reason 子集 / Inner Monologue 文案分支 / Path Events 门口装饰 / Route Planning 候选过滤都按此 4 值开关。改 enum 走 ADR + /propagate-design-change。"
+    added: 2026-05-16
+    revised: ""
+
+  - name: resident_relation_kinds
+    status: active
+    source: design/gdd/resident-profile.md
+    referenced_by:
+      - design/gdd/resident-profile.md
+    value: "{parent, child, sibling, spouse, former_lover, friend, neighbor, owes, owed_by, estranged, unknown}"
+    unit: enum set (11 values)
+    notes: "ResidentRelationLink.kind 枚举。改 enum 会让所有已写居民的 family_relations 字段被迫迁移；走 ADR + /propagate-design-change。Inner Monologue / Journal Book UI 按此值渲染关系标签。"
+    added: 2026-05-16
+    revised: ""
+
+  - name: relationship_tone_palette
+    status: active
+    source: design/gdd/letter-data-system.md
+    referenced_by:
+      - design/gdd/letter-data-system.md  # letter `postman_relationship_to_recipient` 字段
+      - design/gdd/resident-profile.md  # PostmanRelationMatrix.RelationEntry.relationship_tone 字段（同款 enum 复用）
+    value: "{respect, pity, owe, avoid, fond, neutral}"
+    unit: enum set (6 values)
+    notes: "邮差对居民的关系基调。letter-data 与 resident-profile 同锁（letter-data Schema § 2 与 resident-profile Section C R4 同款）。改 enum 必须双 GDD 同步走 /propagate-design-change。"
+    added: 2026-05-16
+    revised: ""
+
+  - name: subtext_about_them_min_chars
+    status: active
+    source: design/gdd/resident-profile.md
+    referenced_by:
+      - design/gdd/resident-profile.md
+    value: 40
+    unit: chars (中文字符)
+    notes: "ResidentProfile.subtext_about_them_key 解析文本下限。lint L2 / Section H AC 锁。低于此值 AI 草稿管线（Inner Monologue）会塌缩成复读 letter 正文（Pillar 2 硬约束，呼应 letter-data § 7 prose 燃料保底纪律）。"
+    added: 2026-05-16
+    revised: ""
+
+  - name: writer_voice_note_min_chars
+    status: active
+    source: design/gdd/resident-profile.md
+    referenced_by:
+      - design/gdd/resident-profile.md
+    value: 30
+    unit: chars (中文字符)
+    notes: "ResidentProfile.writer_voice_note_key 解析文本下限。lint L3 / Section H AC 锁。AI 提示词的'调性 hint'燃料。"
+    added: 2026-05-16
+    revised: ""
+
+  - name: leave_reason_min_chars
+    status: active
+    source: design/gdd/resident-profile.md
+    referenced_by:
+      - design/gdd/resident-profile.md
+    value: 25
+    unit: chars (中文字符)
+    notes: "ResidentProfile.leave_reason_key 解析文本下限（仅当 leaves_day != -1 或 leaves_trigger_by_letter 非空时强制）。lint L4 / Section H AC 锁。Inner Monologue 居民离开当夜独白燃料。"
+    added: 2026-05-16
+    revised: ""
+
+  - name: relation_note_min_chars
+    status: active
+    source: design/gdd/letter-data-system.md
+    referenced_by:
+      - design/gdd/letter-data-system.md  # postman_relationship_note_key ≥30 字硬契约（L80）
+      - design/gdd/resident-profile.md  # PostmanRelationMatrix.RelationEntry.note_key 实现侧（lint L7 + Section H AC）
+    value: 30
+    unit: chars (中文字符)
+    notes: "邮差对单个居民的私人笔记字数下限。letter-data L80 是契约源，resident-profile 是实现源，两侧同锁。letter 引用某 (sender, recipient) 对的 postman_relationship_note_key 时该对 entry note_key 必须 ≥30 字，否则 letter not-buildable。"
+    added: 2026-05-16
+    revised: ""
+
+  - name: resident_profile_save_schema
+    status: active
+    source: design/gdd/resident-profile.md
+    referenced_by:
+      - design/gdd/resident-profile.md
+      - design/gdd/save-load.md  # provisional contract — save-load.md SaveData root 应在 § Schema 表加入 resident_profile: ResidentProfileSaveData 子键，与 letter_data / time_calendar / scene_manager 三 sub-Resource 并列
+    value: "class_name ResidentProfileSaveData extends Resource { version: int (CURRENT=1, MIN_SUPPORTED=1), per_resident_state: Dictionary[StringName → PerResidentState{status, actual_leave_day, leave_reason_resolved}], scheduled_leaves: Dictionary[StringName → int] }"
+    unit: typed Resource serialization schema
+    notes: "resident-profile § Core Rules R7 锁。serialize() 主线程同步预算 P95 + 2σ ≤ 0.3 ms（ADR-0001 D-1 / D-3 / V-2 Feature tier）。version 配 MIN_SUPPORTED_VERSION 双锚点协议。Save System day_ended priority listener (LOWEST=999) 调 ResidentDataSystem.serialize()。"
+    added: 2026-05-16
+    revised: ""
+
+  - name: postman_relation_matrix_schema
+    status: active
+    source: design/gdd/resident-profile.md
+    referenced_by:
+      - design/gdd/resident-profile.md
+      - design/gdd/letter-data-system.md  # letter postman_relationship_note_key 引用此矩阵的 entry.note_key
+    value: "class_name PostmanRelationMatrix extends Resource { version: int, entries: Array[RelationEntry{sender_id, recipient_id, note_key, relationship_tone}] }"
+    unit: typed Resource (sparse Array of triples)
+    notes: "D-RP6 [B] 稀疏 Array 选择，预留多 sender 扩展。MVP 12 entries（12 居民 × 1 邮差）。letter-data L80 + AC L634 硬契约源。"
+    added: 2026-05-16
+    revised: ""
+
+
+# Example:
+#
+# constants:
+#   - name: gold_carry_limit
+#     status: active
+#     source: design/gdd/economy.md
+#     referenced_by:
+#       - design/gdd/economy.md
+#       - design/gdd/inventory.md   # inventory enforces the carry limit
+#       - design/gdd/ui.md          # HUD displays current gold vs limit
+#     value: 9999
+#     unit: gold
+#     added: 2026-03-26
+#     revised: ""
+#
+#   - name: base_inventory_slots
+#     status: active
+#     source: design/gdd/inventory.md
+#     referenced_by:
+#       - design/gdd/inventory.md
+#       - design/gdd/progression.md  # progression unlocks additional slots
+#     value: 20
+#     unit: slots
+#     added: 2026-03-26
+#     revised: ""

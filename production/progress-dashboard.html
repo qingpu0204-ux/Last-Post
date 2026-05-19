@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>末班邮差 · 制作进度仪表盘</title>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#171a21; --panel2:#1f2430; --line:#2a3040;
+    --fg:#e8ecf1; --muted:#8a93a6; --dim:#5b6478;
+    --done:#4ade80; --doing:#facc15; --todo:#475569; --risk:#f87171;
+    --accent:#60a5fa; --accent2:#a78bfa;
+    --shadow:0 8px 24px rgba(0,0,0,.35);
+    --r:14px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--fg);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;font-size:14px;line-height:1.55}
+  a{color:var(--accent);text-decoration:none}
+  .wrap{max-width:1280px;margin:0 auto;padding:32px 24px 80px}
+  header.hero{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;margin-bottom:28px;flex-wrap:wrap}
+  .title{font-size:28px;font-weight:700;letter-spacing:.5px;margin:0}
+  .subtitle{color:var(--muted);margin-top:6px;font-size:13px}
+  .meta{color:var(--dim);font-size:12px;text-align:right}
+  .meta b{color:var(--fg)}
+  .overall{background:linear-gradient(135deg,#1c2030 0%,#191e2c 100%);border:1px solid var(--line);border-radius:var(--r);padding:24px;margin-bottom:24px;box-shadow:var(--shadow)}
+  .overall .row{display:flex;align-items:center;gap:24px;flex-wrap:wrap}
+  .pct{font-size:48px;font-weight:700;background:linear-gradient(135deg,var(--accent),var(--accent2));-webkit-background-clip:text;background-clip:text;color:transparent;line-height:1}
+  .pct small{font-size:18px;color:var(--muted);font-weight:500;margin-left:4px;-webkit-text-fill-color:var(--muted)}
+  .stage{flex:1;min-width:280px}
+  .stage h2{margin:0 0 4px;font-size:14px;color:var(--muted);font-weight:500;letter-spacing:.5px;text-transform:uppercase}
+  .stage .now{font-size:16px;font-weight:600}
+  .stage .next{color:var(--muted);font-size:13px;margin-top:2px}
+  .phases{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-top:20px}
+  .phase{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px}
+  .phase .name{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px}
+  .phase .val{font-size:18px;font-weight:600;margin-top:4px}
+  .phase .bar{height:4px;background:#0d1018;border-radius:2px;margin-top:8px;overflow:hidden}
+  .phase .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:2px}
+  .phase.done .val{color:var(--done)}
+  .phase.todo .val{color:var(--dim)}
+  .phase.doing .val{color:var(--doing)}
+  section{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:20px 22px;margin-bottom:20px;box-shadow:var(--shadow)}
+  section > h3{margin:0 0 14px;font-size:15px;display:flex;align-items:center;gap:10px}
+  section > h3 .count{color:var(--muted);font-weight:400;font-size:13px}
+  section > h3 .tag{margin-left:auto;font-size:11px;color:var(--muted);font-weight:400;background:var(--panel2);padding:3px 8px;border-radius:6px;border:1px solid var(--line)}
+  .sys-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px}
+  .sys{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;position:relative;overflow:hidden}
+  .sys::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--todo)}
+  .sys.s-approved::before{background:var(--done)}
+  .sys.s-progress::before{background:var(--doing)}
+  .sys.s-risk::before{background:var(--risk)}
+  .sys.s-vs::before{background:var(--accent)}
+  .sys .head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .sys .num{color:var(--dim);font-variant-numeric:tabular-nums;font-size:11px;font-weight:600}
+  .sys .nm{font-weight:600;font-size:13.5px;flex:1}
+  .sys .cn{color:var(--muted);font-size:12px;margin-left:6px;font-weight:400}
+  .sys .meta-row{display:flex;justify-content:space-between;color:var(--muted);font-size:11.5px}
+  .sys .cat{padding:1px 7px;border-radius:4px;background:#0d1018;border:1px solid var(--line)}
+  .sys .status{font-weight:600}
+  .sys.s-approved .status{color:var(--done)}
+  .sys.s-progress .status{color:var(--doing)}
+  .sys.s-todo .status{color:var(--dim)}
+  .sys.s-risk .status{color:var(--risk)}
+  .sys.s-vs .status{color:var(--accent)}
+  .check{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px}
+  .check .item{display:flex;align-items:center;gap:10px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:13px}
+  .check .dot{width:10px;height:10px;border-radius:50%;flex:none}
+  .d-done{background:var(--done);box-shadow:0 0 8px rgba(74,222,128,.4)}
+  .d-todo{background:var(--todo)}
+  .d-doing{background:var(--doing);box-shadow:0 0 8px rgba(250,204,21,.4)}
+  .check .nm{flex:1}
+  .check .v{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:8px}
+  .legend span{display:inline-flex;align-items:center;gap:6px}
+  .legend i{width:8px;height:8px;border-radius:50%;display:inline-block}
+  footer{color:var(--dim);font-size:12px;text-align:center;margin-top:30px}
+  footer code{background:var(--panel2);padding:2px 6px;border-radius:4px;color:var(--muted);border:1px solid var(--line)}
+  @media (max-width: 900px){.phases{grid-template-columns:repeat(2,1fr)}.pct{font-size:40px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="hero">
+    <div>
+      <h1 class="title">末班邮差 · 制作进度仪表盘</h1>
+      <div class="subtitle">Last Post — 2D 像素叙事单机游戏 · Godot 4.6 · GDScript</div>
+    </div>
+    <div class="meta">
+      最近更新：<b>2026-05-19（Pre-Production gate PASS · stage.txt → Pre-Production）</b><br>
+      当前阶段：<b>🟢 Pre-Production · 14/14 ADR Accepted ✓ · 覆盖率 75.6% · VS Scope 冻结（7 系统组）· 测试基线在位</b><br>
+      下一里程碑：<b>/sprint-plan new → VS Sprint 1（独白样稿验证 + 暖光 shader spike 并行）→ Vertical Slice 8-11 周</b>
+    </div>
+  </header>
+
+  <div class="overall">
+    <div class="row">
+      <div class="pct">70<small>% / 总进度</small></div>
+      <div class="stage">
+        <h2>当前焦点</h2>
+        <div class="now">🟢 <b>Pre-Production gate PASS</b>（2026-05-19）· 14/14 ADR Accepted · v11 覆盖率 <b>75.6%</b> · <b>VS Scope 冻结</b>（7 组 / 40-55 工作日）· 4 director CONCERNS 全收敛 · 测试基线 + project.godot + interaction-patterns v0.1 + AD sign-off 全在位</div>
+        <div class="next">建议下一步：<b>/sprint-plan new</b> → VS Sprint 1（优先 G 独白样稿验证 + E 暖光 shader spike，Top 2 风险并行）→ <b>Vertical Slice 8-11 周</b>（一周目 ≤ 15 分钟闭环）→ Production gate</div>
+      </div>
+    </div>
+    <div class="phases">
+      <div class="phase done"><div class="name">Concept 概念</div><div class="val">100%</div><div class="bar"><i style="width:100%"></i></div></div>
+      <div class="phase done"><div class="name">Systems Design</div><div class="val">100%</div><div class="bar"><i style="width:100%"></i></div></div>
+      <div class="phase done"><div class="name">Technical Setup</div><div class="val">100%</div><div class="bar"><i style="width:100%"></i></div></div>
+      <div class="phase doing"><div class="name">Pre-Production</div><div class="val">5%</div><div class="bar"><i style="width:5%"></i></div></div>
+      <div class="phase todo"><div class="name">Production 制作</div><div class="val">0%</div><div class="bar"><i style="width:0%"></i></div></div>
+      <div class="phase todo"><div class="name">Polish &amp; Release</div><div class="val">0%</div><div class="bar"><i style="width:0%"></i></div></div>
+    </div>
+  </div>
+
+  <section>
+    <h3>📋 前期产物 <span class="count">· 8/8</span><span class="tag">Pre-design Artifacts</span></h3>
+    <div class="check">
+      <div class="item"><span class="dot d-done"></span><span class="nm">游戏概念 Game Concept</span><span class="v">✓ 已批准</span></div>
+      <div class="item"><span class="dot d-done"></span><span class="nm">美术圣经 Art Bible</span><span class="v">✓ AD APPROVED 2026-05-19 (lean fast-track)</span></div>
+      <div class="item"><span class="dot d-done"></span><span class="nm">系统索引 Systems Index</span><span class="v">✓ 22 MVP</span></div>
+      <div class="item"><span class="dot d-done"></span><span class="nm">叙事弧注册表</span><span class="v">✓ 存在</span></div>
+      <div class="item"><span class="dot d-done"></span><span class="nm">需求注册表 TR Registry</span><span class="v">✓ v8 / 119 TR</span></div>
+      <div class="item"><span class="dot d-done"></span><span class="nm">无障碍要求 Accessibility</span><span class="v">✓ Standard tier + 2 above-tier</span></div>
+      <div class="item"><span class="dot d-done"></span><span class="nm">交互模式库 Interaction Patterns</span><span class="v">✓ v0.1（74 行 · §5 Pending）</span></div>
+      <div class="item"><span class="dot d-done"></span><span class="nm">⭐ Vertical Slice Scope 冻结</span><span class="v">✓ 7 组 · CD 3 调整全纳 · 40-55 工作日</span></div>
+    </div>
+  </section>
+
+  <section>
+    <h3>🎯 Vertical Slice Scope <span class="count">· 7 系统组（合并 ~13 原始 GDD ID）· 一周目 ≤ 15 分钟闭环</span><span class="tag">Frozen 2026-05-19</span></h3>
+    <div class="legend">
+      <span><i style="background:var(--accent)"></i>VS 必做（含已 Approved GDD）</span>
+      <span><i style="background:var(--done)"></i>已批准 Approved</span>
+      <span><i style="background:var(--todo)"></i>VS 不做 / VS 后</span>
+      <span><i style="background:var(--risk)"></i>高风险</span>
+    </div>
+    <div class="sys-grid" style="margin-top:14px">
+      <div class="sys s-vs"><div class="head"><span class="num">A</span><span class="nm">Letter Data System<span class="cn">信件数据 #12</span></span></div><div class="meta-row"><span class="cat">数据脊梁</span><span class="status">VS · 3 信全态机</span></div></div>
+      <div class="sys s-vs"><div class="head"><span class="num">B</span><span class="nm">Time &amp; Calendar<span class="cn">时间日历 #5</span></span></div><div class="meta-row"><span class="cat">节奏</span><span class="status">VS · 1 秋日 4 时段</span></div></div>
+      <div class="sys s-vs"><div class="head"><span class="num">C</span><span class="nm">Save / Load<span class="cn">存档 #7</span></span></div><div class="meta-row"><span class="cat">横向支撑</span><span class="status">VS · 1 槽</span></div></div>
+      <div class="sys s-vs"><div class="head"><span class="num">D</span><span class="nm">Route Planning + Map UI<span class="cn">路线 #10+18</span></span></div><div class="meta-row"><span class="cat">支柱 1 策展</span><span class="status">VS · 3 信 × 2 变体（CD #1）</span></div></div>
+      <div class="sys s-vs"><div class="head"><span class="num">E</span><span class="nm">Walk + Scene + Trigger + Camera + Lighting<span class="cn">行走+暖光 #1/4/6/2/8</span></span></div><div class="meta-row"><span class="cat">支柱 2 + 视觉铁律</span><span class="status">VS · 3 场景 + Path Beat（CD #2）</span></div></div>
+      <div class="sys s-vs"><div class="head"><span class="num">F</span><span class="nm">Letter Delivery + Dialogue + Resident<span class="cn">递信 #11+13</span></span></div><div class="meta-row"><span class="cat">支柱 3 余温</span><span class="status">VS · 2 居民 · 含细节回调（CD #3）</span></div></div>
+      <div class="sys s-risk"><div class="head"><span class="num">G</span><span class="nm">Inner Monologue + Journal + Keepsake<span class="cn">独白+纪念 #14+17+15</span></span></div><div class="meta-row"><span class="cat">支柱 4+5</span><span class="status">VS · 高风险（AI 工作流）</span></div></div>
+    </div>
+    <p style="color:var(--muted);font-size:12px;margin:10px 2px 0">📌 <b>VS 闭环</b>：选 1 路线（3 信 / 2 变体）→ 行走 3 暖光场景 + 1-2 静态 Path Beat → 敲 2 户递信对话（含 1 个被记住的细节）→ 回家 → 翻日志看 3 段独白（措辞随路径变体不同）→ 桌上多 1 件纪念物件（回调对话细节）→ 存档退出 → 读档纪念保留。详见 <code>production/milestones/vertical-slice.md</code>。</p>
+    <p style="color:var(--muted);font-size:12px;margin:6px 2px 0">🚩 <b>Top 3 VS 风险</b>：(1) G 独白模板 + AI 工作流未验证（HighP/HighI · sprint-1 第 1 周样稿验证）· (2) 暖光 shader 在 Godot 4.6 实测（MedP/HighI · sprint-1 第 1 周 spike）· (3) Route Planning 在 Path Beat 替代下空洞感（LowMed/Med · 已由 D 2 变体 + E Path Beat 双缓解）。</p>
+  </section>
+
+  <section>
+    <h3>📐 系统设计文档 GDD <span class="count">· 5/22 已批准 · VS 7 组覆盖支柱 1-5 · 15 系统延 Production</span><span class="tag">Game Design Documents</span></h3>
+    <div class="legend">
+      <span><i style="background:var(--done)"></i>已批准 Approved</span>
+      <span><i style="background:var(--accent)"></i>VS 内合并实现</span>
+      <span><i style="background:var(--todo)"></i>VS 后才进 epic</span>
+      <span><i style="background:var(--risk)"></i>风险 / 复杂</span>
+    </div>
+    <div class="sys-grid" style="margin-top:14px">
+      <div class="sys s-vs"><div class="head"><span class="num">#01</span><span class="nm">Player Controller<span class="cn">玩家控制</span></span></div><div class="meta-row"><span class="cat">VS-E 组</span><span class="status">合并实现</span></div></div>
+      <div class="sys s-vs"><div class="head"><span class="num">#02</span><span class="nm">2D Camera<span class="cn">摄像机</span></span></div><div class="meta-row"><span class="cat">VS-E 组</span><span class="status">基础跟随</span></div></div>
+      <div class="sys s-vs"><div class="head"><span class="num">#03</span><span class="nm">Input Abstraction<span class="cn">输入抽象</span></span></div><div class="meta-row"><span class="cat">ADR-0002 Amended</span><span class="status">已 autoload</span></div></div>
+      <div class="sys s-approved"><div class="head"><span class="num">#04</span><span class="nm">Scene Management<span class="cn">场景管理</span></span></div><div class="meta-row"><span class="cat">VS-E 组</span><span class="status">✓ Approved</span></div></div>
+      <div class="sys s-approved"><div class="head"><span class="num">#05</span><span class="nm">Time &amp; Calendar<span class="cn">时间日历</span></span></div><div class="meta-row"><span class="cat">VS-B 组</span><span class="status">✓ Approved</span></div></div>
+      <div class="sys s-vs"><div class="head"><span class="num">#06</span><span class="nm">Trigger / Zone<span class="cn">触发器</span></span></div><div class="meta-row"><span class="cat">VS-E 组</span><span class="status">合并实现</span></div></div>
+      <div class="sys s-approved"><div class="head"><span class="num">#07</span><span class="nm">Save / Load<span class="cn">存档加载</span></span></div><div class="meta-row"><span class="cat">VS-C 组</span><span class="status">✓ Approved</span></div></div>
+      <div class="sys s-vs"><div class="head"><span class="num">#08</span><span class="nm">Lighting / Warm Glow<span class="cn">暖光照明</span></span></div><div class="meta-row"><span class="cat">VS-E 组 · ADR-0014</span><span class="status">视觉铁律</span></div></div>
+      <div class="sys s-todo"><div class="head"><span class="num">#09</span><span class="nm">Audio<span class="cn">音频</span></span></div><div class="meta-row"><span class="cat">VS 仅 1 轨环境音</span><span class="status">VS 后全量</span></div></div>
+      <div class="sys s-vs"><div class="head"><span class="num">#10</span><span class="nm">Route Planning<span class="cn">路线规划</span></span></div><div class="meta-row"><span class="cat">VS-D 组</span><span class="status">2 变体</span></div></div>
+      <div class="sys s-vs"><div class="head"><span class="num">#11</span><span class="nm">Letter Delivery<span class="cn">递信对话</span></span></div><div class="meta-row"><span class="cat">VS-F 组</span><span class="status">2 居民</span></div></div>
+      <div class="sys s-approved"><div class="head"><span class="num">#12</span><span class="nm">Letter Data<span class="cn">信件数据</span></span></div><div class="meta-row"><span class="cat">VS-A 组</span><span class="status">✓ Approved</span></div></div>
+      <div class="sys s-approved"><div class="head"><span class="num">#13</span><span class="nm">Resident Profile<span class="cn">居民侧写</span></span></div><div class="meta-row"><span class="cat">VS-F 组</span><span class="status">✓ Approved</span></div></div>
+      <div class="sys s-risk"><div class="head"><span class="num">#14</span><span class="nm">Inner Monologue<span class="cn">内心独白</span></span></div><div class="meta-row"><span class="cat">VS-G 组</span><span class="status">高风险 · 3 段</span></div></div>
+      <div class="sys s-vs"><div class="head"><span class="num">#15</span><span class="nm">Keepsake<span class="cn">纪念物件</span></span></div><div class="meta-row"><span class="cat">VS-G 组</span><span class="status">VS · 1 件</span></div></div>
+      <div class="sys s-todo"><div class="head"><span class="num">#16</span><span class="nm">Weather &amp; Season<span class="cn">天气季节</span></span></div><div class="meta-row"><span class="cat">stub 占位</span><span class="status">VS 锁晴天黄昏</span></div></div>
+      <div class="sys s-vs"><div class="head"><span class="num">#17</span><span class="nm">Journal Book UI<span class="cn">日志本</span></span></div><div class="meta-row"><span class="cat">VS-G 组</span><span class="status">最小翻页</span></div></div>
+      <div class="sys s-vs"><div class="head"><span class="num">#18</span><span class="nm">Route Map UI<span class="cn">路线地图</span></span></div><div class="meta-row"><span class="cat">VS-D 组</span><span class="status">可点不可拖</span></div></div>
+      <div class="sys s-vs"><div class="head"><span class="num">#19</span><span class="nm">UI Framework<span class="cn">UI 框架</span></span></div><div class="meta-row"><span class="cat">ADR-0013 锁定</span><span class="status">VS 内嵌实现</span></div></div>
+      <div class="sys s-risk"><div class="head"><span class="num">#20</span><span class="nm">Path Events<span class="cn">路径微叙事</span></span></div><div class="meta-row"><span class="cat">VS 后第一 epic</span><span class="status">VS 用静态 Beat 替代</span></div></div>
+      <div class="sys s-vs"><div class="head"><span class="num">#21</span><span class="nm">Event Bus<span class="cn">事件总线</span></span></div><div class="meta-row"><span class="cat">ADR-0003</span><span class="status">VS 内嵌</span></div></div>
+      <div class="sys s-vs"><div class="head"><span class="num">#22</span><span class="nm">Content Pipeline<span class="cn">内容管线</span></span></div><div class="meta-row"><span class="cat">ADR-0011</span><span class="status">VS 内嵌</span></div></div>
+    </div>
+  </section>
+
+  <section>
+    <h3>🏗️ 架构与决策 <span class="count">· 75.6% 覆盖率 · 14/14 Accepted ✓ · v11 PASS · 0 BLOCKING</span><span class="tag">Architecture</span></h3>
+    <div class="check">
+      <div class="item"><span class="dot d-done"></span><span class="nm">⭐ Master Architecture Document</span><span class="v">✓ v1+ · §5.10/5.11/7.1/10/11 同步至 v11</span></div>
+      <div class="item"><span class="dot d-done"></span><span class="nm">ADR-0001 Save-Load 端到端预算</span><span class="v">✓ Accepted · 12 TR</span></div>
+      <div class="item"><span class="dot d-done"></span><span class="nm">ADR-0002 Autoload Load Order</span><span class="v">✓ Accepted (Amended +InputAbstraction) · 4 TR</span></div>
+      <div class="item"><span class="dot d-done"></span><span class="nm">ADR-0003 Priority Listener Bus</span><span class="v">✓ Accepted · 11 TR</span></div>
+      <div class="item"><span class="dot d-done"></span><span class="nm">ADR-0004 Save Schema + Version Alias</span><span class="v">✓ Accepted · 14 TR</span></div>
+      <div class="item"><span class="dot d-done"></span><span class="nm">ADR-0005 Atomic Write + N=3 Backup</span><span class="v">✓ Accepted · 7 TR</span></div>
+      <div class="item"><span class="dot d-done"></span><span class="nm">ADR-0006 State Ownership Charter</span><span class="v">✓ Accepted · 12 TR</span></div>
+      <div class="item"><span class="dot d-done"></span><span class="nm">ADR-0007 Editor Validation / CI Lint</span><span class="v">✓ Accepted · 5 TR</span></div>
+      <div class="item"><span class="dot d-done"></span><span class="nm">ADR-0008 Determinism Charter</span><span class="v">✓ Accepted · 5 TR</span></div>
+      <div class="item"><span class="dot d-done"></span><span class="nm">ADR-0009 Dialogue Resume Carve-Out</span><span class="v">✓ Accepted · 5 TR</span></div>
+      <div class="item"><span class="dot d-done"></span><span class="nm">ADR-0010 State Machine Charter</span><span class="v">✓ Accepted · 4 TR</span></div>
+      <div class="item"><span class="dot d-done"></span><span class="nm">ADR-0011 Content/i18n Pipeline</span><span class="v">✓ Accepted · 7 TR</span></div>
+      <div class="item"><span class="dot d-done"></span><span class="nm">ADR-0012 Time-Calendar Charter</span><span class="v">✓ Accepted · 11 TR</span></div>
+      <div class="item"><span class="dot d-done"></span><span class="nm">⭐ ADR-0013 UI Architecture + Accessibility</span><span class="v">✓ Accepted 2026-05-19（AccessKit 验证留 prototype 内）</span></div>
+      <div class="item"><span class="dot d-done"></span><span class="nm">⭐ ADR-0014 2D Warm Glow Implementation</span><span class="v">✓ Accepted 2026-05-19（Steam Deck profiling 待第 1 原型后）</span></div>
+      <div class="item"><span class="dot d-done"></span><span class="nm">TR Registry 需求 ID 注册</span><span class="v">v8 · 119 TR</span></div>
+      <div class="item"><span class="dot d-done"></span><span class="nm">Traceability Index 追溯矩阵</span><span class="v">v11 · 90/119 (75.6%) · 0 BLOCKING</span></div>
+      <div class="item"><span class="dot d-done"></span><span class="nm">Architecture Registry (yaml)</span><span class="v">v7 · 14 ADR + autoload 同步</span></div>
+      <div class="item"><span class="dot d-done"></span><span class="nm">Control Manifest 控制清单</span><span class="v">v9 · 14 ADR 全同步</span></div>
+      <div class="item"><span class="dot d-done"></span><span class="nm">Engine Reference (Godot 4.6)</span><span class="v">5 文件 · 已就绪</span></div>
+    </div>
+    <p style="color:var(--muted);font-size:12px;margin:10px 2px 0">📌 已跑 <code>/architecture-review</code> v11（2026-05-19）：覆盖率 <b>75.6%</b>（90/119 TR），verdict <b>🟢 PASS</b>。<b>14 ADR 全 Accepted</b>（C(14,2)=91 配对全检）· <b>0 cross-ADR 冲突</b> · 0 引擎兼容性问题 · 0 GDD 修订旗标。覆盖率轨迹（v1→v11）：11.7% → 18.5% → 43.7% → 48.7% → 52.9% → 58.0% → 60.5% → 66.4% → 75.6% → <b>75.6%</b>（v11 0 Δ TR，仅新增 ADR-0013/0014 + 修订 BLOCKING）。详见 <code>docs/architecture/architecture-review-2026-05-19-v11.md</code>。</p>
+    <p style="color:var(--muted);font-size:12px;margin:6px 2px 0">🛠️ <b>Implementation-time verification（VS sprint 1 内嵌）</b>：(1) ADR-0013 AccessKit API 实测 — godot-specialist 在 Godot 4.6 编辑器验证 <code>Control.accessibility_name</code> + <code>DisplayServer.AccessibilityRole.ROLE_*</code> enum 路径（8h spike）· (2) ADR-0014 Steam Deck 暖光 profiling — 第 1 原型场景跑通后由 TD 出报告。两项均不阻塞 gate。</p>
+  </section>
+
+  <section>
+    <h3>⚙️ 实现 / 代码 <span class="count">· 测试基线在位 · 5%</span><span class="tag">Implementation</span></h3>
+    <div class="check">
+      <div class="item"><span class="dot d-done"></span><span class="nm">Godot 项目骨架 project.godot</span><span class="v">✓ Godot 4.6 + gdUnit4 plugin enabled</span></div>
+      <div class="item"><span class="dot d-done"></span><span class="nm">测试套件 GdUnit4</span><span class="v">✓ v6.2.0-rc0 安装于 addons/</span></div>
+      <div class="item"><span class="dot d-done"></span><span class="nm">Smoke Test 测试基线</span><span class="v">✓ tests/unit/smoke_test.gd（3 断言）</span></div>
+      <div class="item"><span class="dot d-done"></span><span class="nm">CI/CD 流水线</span><span class="v">✓ .github/workflows/tests.yml · MikeSchulze/gdUnit4-action@v1</span></div>
+      <div class="item"><span class="dot d-doing"></span><span class="nm">CI 第一次绿灯</span><span class="v">待 sprint 1 D+5 push 验证</span></div>
+      <div class="item"><span class="dot d-todo"></span><span class="nm">游戏代码 src/</span><span class="v">未创建 · sprint 1 启动后</span></div>
+      <div class="item"><span class="dot d-todo"></span><span class="nm">Epics 史诗</span><span class="v">0 个 · 待 /create-epics</span></div>
+      <div class="item"><span class="dot d-todo"></span><span class="nm">Stories 故事</span><span class="v">0 个</span></div>
+      <div class="item"><span class="dot d-todo"></span><span class="nm">Sprint 冲刺</span><span class="v">未启动 · 待 /sprint-plan new</span></div>
+    </div>
+  </section>
+
+  <section>
+    <h3>🚩 当前风险与悬而未决 <span class="count">· 0 BLOCKING · 5 follow-up（sprint 1 内）· 3 VS Top 风险</span><span class="tag">Risks &amp; Carry-forward</span></h3>
+    <div class="check">
+      <div class="item"><span class="dot d-doing"></span><span class="nm">[VS 风险 #1] G 独白模板 + AI 工作流未验证</span><span class="v">High/High · sprint-1 第 1 周样稿验证；不通过则砍至 2 段 + 文本模板</span></div>
+      <div class="item"><span class="dot d-doing"></span><span class="nm">[VS 风险 #2] 暖光 shader 在 Godot 4.6 实测</span><span class="v">Med/High · sprint-1 第 1 周 spike；不达标升级 art-director + shader-specialist 联合</span></div>
+      <div class="item"><span class="dot d-doing"></span><span class="nm">[VS 风险 #3] Route Planning 在 Path Beat 替代下空洞感</span><span class="v">LowMed/Med · CD 双缓解（D 2 变体 + E Path Beat）已纳入</span></div>
+      <div class="item"><span class="dot d-doing"></span><span class="nm">[Follow-up] CI 第一次绿灯</span><span class="v">sprint 1 D+5 内 push 验证 GdUnit4 + workflow 真跑通</span></div>
+      <div class="item"><span class="dot d-doing"></span><span class="nm">[Follow-up] ADR-0013 AccessKit API 实测</span><span class="v">第 1 dev-story 内 8h spike · 不阻塞 Acceptance</span></div>
+      <div class="item"><span class="dot d-doing"></span><span class="nm">[Follow-up] ADR-0014 Steam Deck profiling</span><span class="v">第 1 原型场景跑通后 · 由 TD 出报告</span></div>
+      <div class="item"><span class="dot d-doing"></span><span class="nm">[Follow-up] E:/yx/ 路线规划原型 learnings 迁回</span><span class="v">CD 提 · docs/prototypes-learnings/route-planning.md</span></div>
+      <div class="item"><span class="dot d-doing"></span><span class="nm">[Follow-up] interaction-patterns §5 Pending</span><span class="v">每 sprint 末迭代展开（对话窗 / 日志翻页 / 路线 UI / 存读档 / a11y 附录）</span></div>
+      <div class="item"><span class="dot d-doing"></span><span class="nm">15 系统延 Production（VS 后 epic）</span><span class="v">非阻塞 · Path Events 是 VS 后第一 epic</span></div>
+      <div class="item"><span class="dot d-doing"></span><span class="nm">24.4% TR gap (29/119)</span><span class="v">非阻塞 · 由 control-manifest + dev-story 间接覆盖</span></div>
+    </div>
+    <p style="color:var(--muted);font-size:12px;margin:10px 2px 0">✓ <b>本期里程碑</b>（2026-05-19 Pre-Production gate v1）：4 director CONCERNS 全收敛 → conditional PASS → unconditional PASS。落地 5 文件：<code>project.godot</code>（38 行）· <code>tests/unit/smoke_test.gd</code>（19 行）· <code>design/ux/interaction-patterns.md</code>（74 行 v0.1）· <code>production/milestones/vertical-slice.md</code>（112 行 · CD 3 调整全纳）· <code>design/art/art-bible.md</code> AD sign-off APPROVED。stage.txt → <b>Pre-Production</b>。</p>
+    <p style="color:var(--muted);font-size:12px;margin:6px 2px 0">📈 <b>VS 路径（8-11 周）</b>：<code>/sprint-plan new</code> → Sprint 1（独白样稿验证 + 暖光 shader spike 并行）→ Sprint 2-3（A/B/C/D/F 实装）→ Sprint 4-5（G 独白 + 纪念集成）→ Sprint 6（VS 闭环联调 + 烟测）→ <b>Production gate</b>（要求 ≥3 playtest + 核心循环 fun 验证）。</p>
+  </section>
+
+  <footer>
+    <p>需要更新这个仪表盘时，告诉我「<code>更新进度仪表盘</code>」即可，我会重新核对项目状态后修改本文件。</p>
+    <p>文件位置：<code>production/progress-dashboard.html</code> · 用浏览器双击打开即可</p>
+  </footer>
+
+</div>
+</body>
+</html>

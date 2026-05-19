@@ -1,0 +1,375 @@
+# Control Manifest
+
+> **Engine**: Godot 4.6（pinned 2026-02-12）
+> **Last Updated**: 2026-05-17
+> **Manifest Version**: 2026-05-17
+> **ADRs Covered**: ADR-0001, ADR-0002, ADR-0003, ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008（含 ADR-0004 D-1 / ADR-0006 D-3 / ADR-0007 D-2 三处 in-place amendment）
+> **Status**: Active — regenerate with `/create-control-manifest update` when ADRs change
+
+`Manifest Version` 是本清单生成日期。Story 文件创建时嵌入此日期；`/story-readiness` 比较 story 嵌入版本与本字段以检测 stale story。本字段始终与 `Last Updated` 同日，分别面向不同 consumer。
+
+本清单是**程序员的 quick-reference**，从全部 Accepted ADR、技术偏好、引擎参考文档抽取规则。**ADR 解释 *why*；本 manifest 给 *what*。** 每条规则附 source ADR 路径，需要背景请回查 ADR。
+
+**适用边界（必读）**：所有 D-1..D-7 类 determinism 规则适用范围为 **gameplay-state 写入路径**（即 SaveData root 经 `serialize()` 入档的字段或其推导链路）。纯 UI / 视觉 / 音效 / 写作期工具链豁免，详见各 carve-out 条目。
+
+---
+
+## 索引
+
+- [Foundation Layer Rules](#foundation-layer-rules) — autoload / save-load / 事件总线 / 状态拥有权 / 启动期
+- [Core Layer Rules](#core-layer-rules) — gameplay-state 确定性 / RNG / 时间源 / 仲裁 / 迭代顺序
+- [Feature Layer Rules](#feature-layer-rules) — 接入门槛 / Feature tier 预算 / dev tool 豁免
+- [Presentation Layer Rules](#presentation-layer-rules) — CanvasLayer 子节点 / 视觉 carve-outs / 4.6 dual-focus
+- [Global Rules (All Layers)](#global-rules-all-layers) — 命名 / 性能预算 / 许可库 / 弃用 API / 跨切约束
+
+---
+
+## Foundation Layer Rules
+
+*适用：autoload 列表 + 启动顺序、event bus / priority listener、save-load 持久化协议、state ownership、scene management 运行时镜像*
+
+### Required Patterns
+
+#### Autoload 拓扑（ADR-0002）
+
+- **autoload 列表恰为 6 项，顺序锁死** `[DayManager, SceneManager, LetterDataSystem, ResidentProfile, SaveSystem, GameFlow]` — source: ADR-0002 D-1
+- **DayManager 必须 index = 0** — source: ADR-0002 D-2 + time-calendar Rule 8 D5
+- **SceneManager 必须 index ∈ {1..4}（在 DayManager 之后、GameFlow 之前）** — source: ADR-0002 D-2
+- **LetterDataSystem / ResidentProfile 必须早于 SaveSystem** — source: ADR-0002 D-2 + save-load Rule 1
+- **SaveSystem 必须晚于 4 个 stateful autoload（DayManager / SceneManager / LetterDataSystem / ResidentProfile）** — source: ADR-0002 D-2 + ADR-0005 D-7
+- **GameFlow 必须 index = 5（last）** — source: ADR-0002 D-2 + save-load Rule 1
+- **autoload `_ready()` 调用顺序与 project.godot [autoload] section 顺序一致** — source: ADR-0002 D-3
+- **autoload 启动期总耗时 ≤ 100 ms（dev fixture）/ ≤ 200 ms（Steam Deck）** — source: ADR-0002 D-3 / V-7
+- **新加 stateful 系统必须在 ResidentProfile 与 SaveSystem 之间插入（index = 4）+ 更新 ADR-0002** — source: ADR-0002 D-1
+- **第三方 plugin / addon 引入的 autoload 必须独立 ADR 评估** — source: ADR-0002 D-1
+
+#### Priority Listener Bus（ADR-0003）
+
+- **DayManager + SceneManager 各自持有一份独立 `_listeners` 注册表（双 host 拓扑），跨 host 不共享 listener 列表** — source: ADR-0003 Bus Hosts
+- **register API 签名必须 byte-for-byte 一致**：`register_priority_listener(signal_name: StringName, callable: Callable, priority: int = ListenerPriority.NORMAL) -> int`（返回 handle）— source: ADR-0003 Key Interfaces
+- **ListenerPriority palette 数值锁死**：`HIGHEST = 0` / `NORMAL = 100` / `LOWEST = 999` — source: ADR-0003 Key Interfaces
+- **opt-in 信号白名单**：`hour_tick` 是唯一 opt-in 信号；emit 时只走 priority listener 列表，**不**触发普通 Godot signal — source: ADR-0003 Critical Rule 1
+- **try/catch 隔离**：用 `Callable.is_valid()` + Godot 引擎自身 callback 错误吞没机制实现；listener 抛异常不阻断后续 listener — source: ADR-0003 Critical Rule 3
+- **handle 失效时再 unregister 静默 no-op（hot reload safe）** — source: ADR-0003 Key Interfaces
+- **`_post_day_ended` 钩子在 day_ended 全部 priority listener 完成后、同帧返回前执行（DayManager 私有，不开放第三方注册）** — source: ADR-0003 Critical Rule 4
+- **listener 必须自身幂等（同帧多次合法 emit 不阻止）** — source: ADR-0003 R-3
+- **同优先级内顺序未定义；需严格顺序时显式分配独立 priority 值（如 NORMAL_EARLY=80 / NORMAL=100 / NORMAL_LATE=120）+ 在调用方 ADR 中固化** — source: ADR-0003 Critical Rule 2
+- **hot reload 单 autoload 时必须先 `unregister_priority_listener` 再 `register`** — source: ADR-0002 Verification
+
+#### Save Schema（ADR-0004）
+
+- **每个 typed sub-Resource 必须声明双常量 `MIN_SUPPORTED_VERSION` / `CURRENT_VERSION`（const int）+ `@export var version: int = CURRENT_VERSION`** — source: ADR-0004 D-2
+- **slot 命名 `<system_slug_snake_case>`（`letter_data` / `time_calendar` / `scene_manager` 已锁，rename = schema-break）** — source: ADR-0004 D-1
+- **STATIC_SLOTS 常量必须与 root `@export` 字段集合 1:1 一致（grep 校验）** — source: ADR-0004 D-5 + ADR-0007 R-LINT-CI-007
+- **slot 顺序永远 append 在尾部，永不重排** — source: ADR-0004 D-1
+- **5 步 alias 解析**：① real-id 优先 ② alias 解析（改写 saved_id = L.id 持久化，`L.aliases` 不动）③ `_orphans` 隔离（不静默丢弃）④ collision 编辑器拒绝 ⑤ runtime state 完整 carry over — source: ADR-0004 D-3
+- **migrator step 必须 `static func` + 纯函数（input 不被修改 / 不 emit signal / 不写文件 / 不读其他系统）+ idempotent（连续 2 次 == 1 次）** — source: ADR-0004 D-4 M-1
+- **多跳 migrator 链中任一步抛异常 → 整链中止 → 回滚到原始 v_n 输入 root → 量化为 `SaveResult.FAIL_VALIDATION`（不保留半迁移中间状态）** — source: ADR-0004 D-4 M-2
+- **`schema_fingerprint = SHA256( join("|", sort(KEYS_root ∪ KEYS_subs)) ).hex().substr(0,16)`；写入时计算、加载时软校验（dev 黄 toast / release 静默 log，不阻塞）** — source: ADR-0004 D-5
+- **删除 slot 必须两阶段提交：第一次保留字段 deserialize 时忽略 + 第二次 CURRENT_VERSION 推进时显式删除（直接删字段破坏 ResourceLoader 反序列化）** — source: ADR-0004 D-1
+- **`MIN_SUPPORTED_VERSION` 永远只升不降；每次升必须新 ADR + 团队签字** — source: ADR-0004 D-2
+- **运行时镜像（autoload-held，不进 root）**：`WalkingSceneSnapshot` 等 autoload 持有的瞬时镜像不作为 sub-Resource 进入 STATIC_SLOTS；ownership 由 ADR-0006 D-1 锁，不参与 schema_fingerprint 计算 — source: ADR-0004 D-1（amendment 2026-05-17）+ ADR-0006 D-1 + scene-management Rule 4
+
+#### Save Persistence（ADR-0005）
+
+- **atomic write 5 步顺序**：(A) serialize 上游 → (B) 装配 SaveData root → (C) 写 main.res.tmp → (D) backup rotate → (G) atomic rename .tmp → main.res — source: ADR-0005 D-1
+- **`DirAccess.rename_absolute()` 返回 `Error` enum（OK=0），必须 `if rename_err != OK` 显式比较**（`if not rename_err` 在 OK=0 时错走分支）— source: ADR-0005 D-1 + R-6
+- **rename 失败 1 次 deferred 50ms timer 重试；`_async_in_flight` 保持 true 直到最终结果送达；`save_completed` 信号仅在最终结果时 emit 一次** — source: ADR-0005 D-5
+- **backup F4 倒序滚动**：先删最旧 003 → 002→003 → 001→002 → main→001（任何顺序逆转破坏链）；必须 `DirAccess.file_exists()` 守卫；空洞跳过 — source: ADR-0005 D-2
+- **backup 总 I/O 仅 metadata-only rename，不 copy 内容；总耗时 < 1 ms** — source: ADR-0005 D-2
+- **`BACKUP_COUNT = 3`，扩容 [1, 9] 需 technical-director ADR 批准** — source: ADR-0005 D-2
+- **layered recovery 4 类损坏分类（FORMAT_CORRUPT / VERSION_INCOMPATIBLE / ORPHAN_OVERFLOW / ALL_BACKUPS_CORRUPT），各走对应 D-3 表分支；FORMAT_CORRUPT 单一归类（不细分子类）** — source: ADR-0005 D-3
+- **quarantine = `DirAccess.rename_absolute()` 不 copy；磁盘 delta ≈ 0；耗时 < 1 ms** — source: ADR-0005 D-4
+- **quarantine 文件名 `quarantine/<save_uuid_short(6)>_<YYYYMMDDhhmmss>_<reason>.res`；6 种 QuarantineReason 全部走 `quarantine_current_save(reason)` 单一函数** — source: ADR-0005 D-4
+- **quarantine 永久保留（`quarantine_retention_days = -1`）；不自动 GC；不计入 backup 链** — source: ADR-0005 D-4
+- **load_latest() 永不读 `user://save/quarantine/`** — source: ADR-0005 D-4
+- **启动期 4 步自检顺序硬契约**：(1) 创建 save / quarantine 目录 → (2) 扫 .tmp 残留 → (3) 扫超额 backup（按 mtime 升序删最旧）→ (4) 探测 has_valid_save() 写 cache — source: ADR-0005 D-7
+- **Steam Cloud 同步范围预约**：仅 `main.res` 同步；`backup_*.res` / `quarantine/` / `.tmp` / `dev_dump.tres` 不同步 — source: ADR-0005 D-6
+- **Cloud sync 必须在 atomic rename 成功 + `save_completed` 信号 emit 之后触发；不允许在 atomic write 中段触发** — source: ADR-0005 D-6
+- **`Time.get_datetime_string_from_system()` 必须传两个参数（utc, use_space），不允许仅传 1 个位置参数** — source: ADR-0005 V-7
+
+#### State Ownership（ADR-0006）
+
+- **owner internal state 字段必须 `_` prefix（GDScript private 命名）** — source: ADR-0006 D-2
+- **公开属性必须 getter only**（`var x: ... : get: return _x` 不定义 `set:`）— source: ADR-0006 D-2
+- **mutator 必须行为命令式**（`letter_delivered(id)` 而非 `set_state(id, DELIVERED)`）— source: ADR-0006 D-2
+- **批量查询返回 deep copy**（防止下游 mutate 返回值后修改 owner 内部）— source: ADR-0006 D-2
+- **`<Owner>.deserialize()` 调用方仅允许 SaveSystem 内部** — source: ADR-0006 D-3
+- **`<Owner>.reset_to_initial()` 调用方仅允许 `SaveSystem.handle_new_game_confirmed()`** — source: ADR-0006 D-3
+- **每个 owner mutator 必须含 D-5 residual 守门 first line**（`if DayManager.current_season_state == Season.residual: push_warning(...); return`）— source: ADR-0006 D-5
+- **dev console / `debug_*` 方法必须含 `if not OS.is_debug_build(): push_error(...); return` 守门 first line** — source: ADR-0006 D-6
+- **export preset 必须排除 `dev_console.gd` / `debug_*.gd` 全部文件** — source: ADR-0006 V-7
+- **`reload_resources()` 必须 reload-only-static**：只重读不可变静态资源（registry / matrix / config Resource）；不得清空或重写 runtime per-entity state；不得重发 `state_loaded` / `state_reset` signal；不得调用 deserialize / reset_to_initial 内部步骤；不得改 schema_fingerprint 输入字段 — source: ADR-0006 D-3（amendment 2026-05-17）
+
+#### 跨系统读 state 模板（ADR-0006 D-4）
+
+- **允许模式 1**：直读 read-only property（`var day := DayManager.current_day`）— 一次性读
+- **允许模式 2**：公开方法 query（`if LetterDataSystem.is_delivered(id):`）— 复杂查询
+- **允许模式 3**：subscribe priority listener — 需要 state 变化通知 + 帧序保证
+- **允许模式 4**：deep copy 批量查询（`get_all_letter_states_copy()`）— dev tool / debug overlay
+
+#### Determinism Foundation（ADR-0008 D-3..D-5）
+
+- **单系统内部迭代**（owner 自己读写）可直接 `for k in dict:` — source: ADR-0008 D-3
+- **跨系统 fan-out 必须 `for k in dict.keys().sorted():` 或显式 `sort_custom`** — source: ADR-0008 D-3
+- **Hash 输入路径必须 sorted keys**（SHA-256 N=5 fixture 计算）— source: ADR-0008 D-3 + D-6
+- **StringName key 排序路径必须 `dict.keys().map(func(k): return String(k)).sorted()` 后取回**（避免 StringName 排序未文档化）— source: ADR-0008 D-3
+- **DayManager 在 `is_residual=true` 时 freeze 信号**：`hour_tick` / `phase_changed` / `day_started` / `day_ended` / `late_night_warning` / `late_night_pulse` / `walk_home_started` / `walk_home_completed` 全不发射；`season_started` / `season_ended` 仅 residual 激活瞬间允许发射一次 — source: ADR-0008 D-5
+- **`_signal_emit_guard()` 在 DayManager 所有 emit 调用前调（`if _is_residual: return; emit_signal(...)`）** — source: ADR-0008 D-5
+- **N=5 SHA-256 重放 fixture canonical_form 必须包含**：schema_version + time_calendar (current_day/season/is_residual) + letter_data (sorted by id) + resident_runtime_state (sorted by id) + scene_state(current_location_id, residual_overlay_active)；**排除** `_orphans` 桶 / WalkingSceneSnapshot / Performance 数据 — source: ADR-0008 D-6
+- **Hash 计算必须用 `HashingContext.new()` + `start(HashingContext.HASH_SHA256)` + `update(canonical_json.to_utf8_buffer())` + `finish().hex_encode()`** — source: ADR-0008 D-6
+
+### Forbidden Approaches
+
+- **Never plain `signal.connect(callable)` on priority 化 signal** — 破坏帧序契约 — source: ADR-0003 + ADR-0006 D-4 forbidden_patterns.plain_connect_for_priority_bus_signals
+- **Never legacy `call_deferred("emit_signal", "save_completed", result)`** — 用 `save_completed.emit.call_deferred(result)`（4.5+ idiomatic）— source: ADR-0001 Key Interfaces / ADR-0003
+- **Never string-based `connect("signal", obj, "method")`** — 已 4.0 弃用 — source: deprecated-apis.md / ADR-0003
+- **Never 直接索引赋值 owner internal state**（如 `LetterDataSystem._letter_states[id] = ...`）— source: ADR-0006 D-1 forbidden_patterns.direct_cross_system_state_write
+- **Never 缓存 owner state 第二份副本**（如某子系统自己存一份 current_location_id）— source: ADR-0006 D-1 / D-4
+- **Never 反射写 internal `<Owner>.set("_<field>", ...)`**（dev_console.gd / GUT test 豁免）— source: ADR-0006 V-7
+- **Never polling owner internal field**（`if DayManager._current_phase == ...:`）— 绕过 read-only API + 破坏 listener API 约定 — source: ADR-0006 D-4
+- **Never `<Owner>.set_<state_name>(new_value)`**（任何接受 raw state 值的 setter）— source: ADR-0006 D-2
+- **Never `var x: ... : set:` 形式 setter property** — source: ADR-0006 D-2
+- **Never `mutate_<state_name>(callback)`**（callback 接受 ref 后下游可任意写）— source: ADR-0006 D-2
+- **Never 暴露 internal Dictionary / Array 引用**（必须 deep copy 后返回）— source: ADR-0006 D-2
+- **Never residual 子态下任何 mutator 推进**（DayManager.advance_day / SceneManager.transition_to / LetterDataSystem.* / ResidentProfile.*）— source: ADR-0006 D-5
+- **Never `if not rename_err` bool 风格判定 `Error` enum** — OK=0 时 `not 0` = true 错走 — source: ADR-0005 R-6
+- **Never 主线程 `OS.delay_msec()` sleep**（破 ADR-0001 phase G ≤ 0.05 ms 预算；用 deferred timer）— source: ADR-0005 V-7
+- **Never `_async_in_flight = false` 在 D-5 retry 路径中段**（必须在最终结果送达后才置 false）— source: ADR-0005 V-7
+- **Never `DirAccess.rename_absolute()` 调用方为 SaveSystem 之外** — source: ADR-0005 V-7
+- **Never `user://save/quarantine` 在非 `quarantine_current_save` 函数体外出现** — source: ADR-0005 V-7
+- **Never CanvasLayer 类节点（`_fade_layer` / `_esc_menu` / `_loading_indicator`）作为独立 autoload** — 它们是 SceneManager 的子节点 — source: ADR-0002 D-1
+- **Never PriorityListenerBus 独立 autoload**（双 host 拓扑明确拒绝；ADR-0003 Alternative 2 已 reject）— source: ADR-0002 D-1
+- **Never listener 内 reemit 同 signal**（递归 emit 检测后 `push_error("recursive emit of '%s' detected; refusing")` + return）— source: ADR-0003 R-1
+- **Never `Resource._get_configuration_warnings()` 做编辑期校验** — Node 专属虚方法（4.6 仍如此），Resource 子类必须用普通方法 `validate() -> PackedStringArray` — source: ADR-0007 D-4
+- **Never `--script` 入口脚本 not extending SceneTree / MainLoop** — Godot 4.6 `--headless --script` 静默 no-op — source: ADR-0007 D-5
+- **Never 直接 `delete` slot 字段** — 破坏 ResourceLoader 反序列化；必须两阶段提交 — source: ADR-0004 D-1
+
+### Performance Guardrails
+
+- **day_ended 整帧合计**：P95 ≤ 6.45 ms 设计目标 / P99 ≤ 8.3 ms 硬上限（与 time-calendar Rule 8 lag-spike 对齐）— source: ADR-0001 D-2
+- **HIGHEST=0 listeners**（不含 SaveSystem）：P95 ≤ 1.0 ms / P99 ≤ 1.5 ms — source: ADR-0001 D-2
+- **NORMAL=100 listeners**（不含 SaveSystem）：P95 ≤ 1.5 ms / P99 ≤ 2.0 ms — source: ADR-0001 D-2
+- **LOWEST=999 SaveSystem**（phase A+B+C+G）：P95 ≤ 3.65 ms 设计目标 / 主线程同步 ≤ 5.0 ms 硬上限 — source: ADR-0001 D-2
+- **`_post_day_ended` 钩子**：P95 ≤ 0.3 ms / P99 ≤ 0.5 ms — source: ADR-0001 D-2
+- **Foundation tier `serialize()` P95 + 2σ ≤ 0.7 ms**（letter-data / time-calendar / scene-management 三系统）— source: ADR-0001 D-1
+- **Phase 划分**：A serialize ≤ 2.0 ms / B 装配 ≤ 1.5 ms / C 写 .tmp ≤ 0.1 ms / D backup rotate ≤ 0.5 ms / G atomic rename ≤ 0.05 ms — source: ADR-0001 D-2 + ADR-0005 D-1
+- **启动期 4 步自检 ≤ 50 ms（autoload `_ready()` 不计入主线程帧预算，但 ≤ 100 ms 避免主菜单显示延迟）** — source: ADR-0005 D-7
+- **autoload 启动期总耗时 ≤ 120 ms（dev fixture）/ ≤ 200 ms（Steam Deck）** — source: ADR-0002 V-7
+
+---
+
+## Core Layer Rules
+
+*适用：gameplay-state 算法路径（写入 SaveData root 字段或其推导链路）。**纯 UI / 视觉 / 音效 / 写作期工具链豁免**——见 carve-outs。*
+
+### Required Patterns
+
+#### 时间源（ADR-0008 D-1）
+
+- **gameplay-state 时间源唯一为 `DayManager.in_game_seconds`**（受冻结条件 + time_scale 控制）— source: ADR-0008 D-1
+- **gameplay-state 算法用 `DayManager` 单调时间，不用 `delta`**（视觉插值可用 delta，但 delta 不入 gameplay-state）— source: ADR-0008 D-1
+
+#### 仲裁算法（ADR-0008 D-2）
+
+- **canonical tie-break 三层结构**：`sort(candidates, by = (primary_key DESC, secondary_key DESC, tertiary_id_lex_asc ASC))`；取 `[0]` — source: ADR-0008 D-2
+- **ID 字典序比较必须显式 `String(a) < String(b)`** — StringName 直接 `<` 未文档化，未来 Godot 版本可能漂移 — source: ADR-0008 D-2 + R-DET-005
+- **三层 key 全相等时必须 `assert`**（视为数据违例 — duplicate id 已被 ADR-0007 R-LINT-EDITOR lint 卡住），不静默选第一 — source: ADR-0008 D-2
+
+#### 仲裁的适用面
+
+- **letter-data L3 emotional weather override 仲裁** — source: letter-data §L3 + ADR-0008 D-2
+- **resident-profile R3 同帧多 leaver 排序** — source: resident-profile §R3 + ADR-0008 D-2
+- **未来任意「多候选取一」场景**：必须显式声明 primary/secondary key，最终用 `_id_lex_lt` 兜底 — source: ADR-0008 D-2
+
+### Forbidden Approaches
+
+- **Never gameplay-state 写路径调用 RNG**：`randf()` / `randi()` / `RandomNumberGenerator` / `Math.random*` — Pillar"家会记住你替它记住的一切"明确拒绝随机性 — source: ADR-0008 D-1 + ADR-0007 R-DET-001
+- **Never gameplay-state 公式读 wall-clock**：`Time.get_datetime_dict_from_system()` / `Time.get_unix_time_from_system()` / `OS.get_system_time_*`（玩家挂机回来 letter 状态意外漂移）— source: ADR-0008 D-1 + ADR-0007 R-DET-002
+- **Never gameplay-state 公式读引擎 ticks**：`Time.get_ticks_msec()` / `Time.get_ticks_usec()`（src/perf/ 豁免）— source: ADR-0008 D-1 + ADR-0007 R-DET-003
+- **Never `OS.get_ticks_msec()`** — 已 4.0 弃用，用 `Time.get_ticks_msec()`；且 Time.get_ticks_msec 在 gameplay-state 路径下也禁用 — source: deprecated-apis.md + ADR-0008 D-1
+- **Never gameplay-state 算法用 `delta`**（process / physics_process 入参）— source: ADR-0008 D-1
+- **Never 跨系统 fan-out 用 `for k in dict:`**（必须 sorted keys）— source: ADR-0008 D-3 + R-DET-004
+- **Never 依赖 StringName 直接 `<` 比较**（未文档化语义；用 `String(a) < String(b)`）— source: ADR-0008 D-2 + R-DET-005
+- **Never 三层仲裁 key 全相等时静默选第一**（必须 `assert` — duplicate id 是数据违例）— source: ADR-0008 D-2
+
+### Carve-outs（明示豁免，不在 gameplay-state 写入路径上）
+
+- **写作期 dev tool**（编辑器 plugin、placeholder generator）：可用 RNG，因运行在 EditorPlugin 上下文不在 release build — source: ADR-0008 D-1
+- **Performance harness**（V-2 测试规约 ticks 测量）：可用 ticks_msec，因测量值不入 SaveData — source: ADR-0008 D-1
+- **视觉抖动 / 镜头摇晃 / 粒子效果 / 视觉插值**：可用 RNG + delta（write_access 边界外）— 详见 [Presentation Layer](#presentation-layer-rules)
+
+---
+
+## Feature Layer Rules
+
+*适用：未来接入 SaveData root 的 stateful 系统（resident-profile / weather / inner-monologue / journal-book / keepsake / 等）；dev tool；其它非 Foundation 系统。*
+
+### Required Patterns
+
+#### 接入门槛 10 项（ADR-0004 D-6）
+
+新 stateful 系统接入 `SaveData root` 之前**必须全部满足**（任一未满足 → godot-specialist code review reject）：
+
+1. **系统 GDD 已 APPROVED**（`/design-review` 输出 PASS）— source: ADR-0004 D-6
+2. **typed sub-Resource class 已定义**（命名 `<SystemName>SaveData extends Resource`）— source: ADR-0004 D-6
+3. **双常量 `MIN_SUPPORTED_VERSION` / `CURRENT_VERSION` 已声明（const int）** — source: ADR-0004 D-6
+4. **sub-Resource 内 `@export var version: int = CURRENT_VERSION` 已声明** — source: ADR-0004 D-6
+5. **tier 归属已申报**（Foundation 0.7 ms / Feature 0.3 ms，per ADR-0001 D-1）— source: ADR-0004 D-6 + ADR-0001 D-3
+6. **save-load.md Rule 2.1 SaveData root 已 append 对应 slot 字段（命名 `<system_slug>` snake_case）** — source: ADR-0004 D-6
+7. **STATIC_SLOTS 常量已同步追加** — source: ADR-0004 D-6
+8. **systems-index.md 在该系统旁加 tier 标记（默认 Feature）** — source: ADR-0004 D-6
+9. **若 sub-Resource 含 `id` / `aliases` 字段：必须实现 D-3 5 步 alias 解析**（且 carry-over 字段集合显式列出）— source: ADR-0004 D-6
+10. **`tests/perf/save_perf_test.gd` 已加该 tier 对应的 P95 + 2σ 断言** — source: ADR-0004 D-6 + ADR-0001 D-3
+
+#### Tier 归属
+
+- **默认归 Feature tier**（serialize() P95 ≤ 0.3 ms）— source: ADR-0001 D-1
+- **Foundation tier 资格封闭**（letter-data / time-calendar / scene-management 三系统终生有效，不再新增；扩容必须新 ADR）— source: ADR-0001 D-1
+
+#### Dev tool（豁免边界）
+
+- **dev console / debug API 必须**：方法名以 `debug_` 前缀；first line `if not OS.is_debug_build(): push_error(...); return`；export preset 排除整文件 — source: ADR-0006 D-6
+- **写作期 dev tool 可用 RNG / wall-clock / ticks_msec**（运行在 EditorPlugin 上下文不入 release build）— source: ADR-0008 D-1 carve-out
+- **dev console 在 residual 下仍可调用 mutator**（QA 测试 residual 路径需要；release build 不存在）— source: ADR-0006 D-5
+
+### Forbidden Approaches
+
+- **Never 在 Feature tier 系统设计中绕过接入门槛 10 项中任意一条** — source: ADR-0004 D-6
+- **Never 在 Feature GDD 内部声明自己为 Foundation tier**（资格封闭，必须新 ADR 显式扩容）— source: ADR-0001 D-1
+- **Never dev console / `debug_*` 方法泄漏到 release build**（验证：grep `OS.is_debug_build()` 仅限 dev_console.gd / 各 owner debug_* 方法 + export preset 排除）— source: ADR-0006 V-7
+
+### Performance Guardrails
+
+- **Feature tier `serialize()` P95 + 2σ ≤ 0.3 ms**（单系统硬契约，不允许借支）— source: ADR-0001 D-1
+
+---
+
+## Presentation Layer Rules
+
+*适用：rendering / 音频 / UI / VFX / shaders / 动画。视觉效果不入 SaveData，可用 RNG + delta + ticks_msec（write_access 边界外）。*
+
+### Required Patterns
+
+- **`_fade_layer` / `_esc_menu` / `_loading_indicator` 必须作为 SceneManager 的子节点**（`add_child` in SceneManager `_ready()`，**不**作为独立 autoload）— source: ADR-0002 D-1 + scene-management Rule 7
+- **视觉抖动 / 镜头摇晃 / 粒子效果可用 RNG**（write_access 边界外，不入档）— source: ADR-0008 D-1 carve-out
+- **视觉插值可用 `delta`**（process / physics_process 入参）— source: ADR-0008 D-1 carve-out
+- **自定义焦点行为时考虑 4.6 dual-focus 系统**：鼠/触摸 vs 键盘/手柄分离焦点；视觉反馈可能因输入方式而异 — source: current-best-practices.md（Godot 4.6 UI）
+- **使用 `Compositor` + `CompositorEffect` 做后处理（4.3+），不用手动 viewport chain** — source: deprecated-apis.md
+
+### Forbidden Approaches
+
+- **Never `Texture2D` 类型用于 shader parameter**（4.4 起改为 `Texture` 基类）— source: deprecated-apis.md / breaking-changes.md
+- **Never 字符串做 signal connect**（`connect("signal", obj, "method")` 4.0 弃用，用 typed `signal.connect(callable)`）— source: deprecated-apis.md
+- **Never `$NodePath` 在 `_process()` 内**（每帧 path lookup；用 `@onready var` 缓存）— source: deprecated-apis.md
+- **Never 视觉系统直接读 / 写 owner state**（必须走 [Foundation 跨系统读 state 模板](#跨系统读-state-模板adr-0006-d-4) 4 种允许模式）— source: ADR-0006 D-4
+
+---
+
+## Global Rules (All Layers)
+
+### Naming Conventions
+
+| Element | Convention | Example | Source |
+|---|---|---|---|
+| Classes | PascalCase | `PlayerController`, `LetterDataSystem` | technical-preferences.md |
+| Variables | snake_case | `move_speed`, `_letter_states` | technical-preferences.md |
+| Internal state（owner private） | `_` prefix + snake_case | `_current_day`, `_letter_states` | ADR-0006 D-2 |
+| Signals/Events | snake_case past tense | `health_changed`, `letter_state_changed`, `day_started` | technical-preferences.md |
+| Files | snake_case matching class | `player_controller.gd`, `letter_data_system.gd` | technical-preferences.md |
+| Scenes/Prefabs | PascalCase matching root node | `PlayerController.tscn` | technical-preferences.md |
+| Constants | UPPER_SNAKE_CASE | `MAX_HEALTH`, `BACKUP_COUNT`, `MIN_SUPPORTED_VERSION`, `CURRENT_VERSION`, `STATIC_SLOTS` | technical-preferences.md + ADR-0004 |
+| Save sub-Resource class | `<SystemName>SaveData` | `LetterDataSaveData`, `TimeCalendarSaveData`, `SceneManagerSaveData` | ADR-0004 D-1 |
+| Save root slot 字段 | snake_case `<system_slug>` | `letter_data`, `time_calendar`, `scene_manager` | ADR-0004 D-1 |
+
+### Performance Budgets
+
+| Target | Value | Source |
+|---|---|---|
+| Framerate | 60 FPS | technical-preferences.md |
+| Frame budget | 16.6 ms | technical-preferences.md |
+| Draw calls | ≤ 500 / frame | technical-preferences.md |
+| Memory ceiling | ≤ 2 GB RAM（Steam Deck 保守值） | technical-preferences.md |
+| day_ended 整帧 P99 | ≤ 8.3 ms（半帧 lag-spike 上限） | ADR-0001 D-2 + time-calendar Rule 8 |
+| Save Foundation tier serialize | P95 + 2σ ≤ 0.7 ms | ADR-0001 D-1 |
+| Save Feature tier serialize | P95 + 2σ ≤ 0.3 ms | ADR-0001 D-1 |
+| Atomic write phase G | ≤ 0.05 ms | ADR-0005 D-1 |
+| Save startup self-check | ≤ 50 ms | ADR-0005 D-7 |
+| Cloud `STORAGE_BUDGET_MB` | ≤ 1（main.res only） | ADR-0005 D-6 + save-load H.4 |
+
+### Approved Libraries / Addons
+
+- **GUT (Godot Unit Test)** — GDScript 原生测试框架；最小覆盖率 70% — source: technical-preferences.md
+- **AccessKit (4.5+ 内置)** — Control 节点屏幕阅读器集成；可访问性合规 — source: current-best-practices.md
+- **SDL3 gamepad driver (4.5+ 内置)** — 跨平台手柄；本项目部分支持手柄 + Steam Deck — source: current-best-practices.md / technical-preferences.md
+
+### Forbidden APIs (Godot 4.6)
+
+以下 API 在 Godot 4.6 下不允许使用——agent 提议时必须用 "Use Instead" 列替换：
+
+#### Nodes & Classes
+
+| Deprecated | Use Instead | Since | Source |
+|---|---|---|---|
+| `TileMap` | `TileMapLayer` | 4.3 | deprecated-apis.md |
+| `VisibilityNotifier2D` | `VisibleOnScreenNotifier2D` | 4.0 | deprecated-apis.md |
+| `VisibilityNotifier3D` | `VisibleOnScreenNotifier3D` | 4.0 | deprecated-apis.md |
+| `YSort` | `Node2D.y_sort_enabled` | 4.0 | deprecated-apis.md |
+| `Navigation2D` / `Navigation3D` | `NavigationServer2D` / `NavigationServer3D` | 4.0 | deprecated-apis.md |
+| `EditorSceneFormatImporterFBX` | `EditorSceneFormatImporterFBX2GLTF` | 4.3 | deprecated-apis.md |
+
+#### Methods & Properties
+
+| Deprecated | Use Instead | Since | Source |
+|---|---|---|---|
+| `yield()` | `await signal` | 4.0 | deprecated-apis.md |
+| `connect("signal", obj, "method")` | `signal.connect(callable)` | 4.0 | deprecated-apis.md |
+| `instance()` / `PackedScene.instance()` | `instantiate()` / `PackedScene.instantiate()` | 4.0 | deprecated-apis.md |
+| `get_world()` | `get_world_3d()` | 4.0 | deprecated-apis.md |
+| `OS.get_ticks_msec()` | `Time.get_ticks_msec()`（gameplay-state 路径仍禁用此 API） | 4.0 | deprecated-apis.md + ADR-0008 D-1 |
+| `duplicate()` for nested resources | `duplicate_deep()` | 4.5 | deprecated-apis.md |
+| `Skeleton3D.bone_pose_updated` signal | `skeleton_updated` | 4.3 | deprecated-apis.md |
+| `AnimationPlayer.method_call_mode` | `AnimationMixer.callback_mode_method` | 4.3 | deprecated-apis.md |
+| `AnimationPlayer.playback_active` | `AnimationMixer.active` | 4.3 | deprecated-apis.md |
+
+#### Patterns
+
+| Deprecated Pattern | Use Instead | Source |
+|---|---|---|
+| String-based `connect()` | Typed signal connections | deprecated-apis.md |
+| `$NodePath` in `_process()` | `@onready var` cached reference | deprecated-apis.md |
+| Untyped `Array` / `Dictionary` | `Array[Type]`, typed variables | deprecated-apis.md |
+| `Texture2D` 在 shader parameter | `Texture` 基类（4.4 起） | deprecated-apis.md |
+| 手动 post-process viewport chain | `Compositor` + `CompositorEffect` | deprecated-apis.md |
+
+### Cross-Cutting Constraints
+
+- **Engine 锁**：Godot 4.6 + GDScript（不引入额外语言做 lint，避免 dev 环境分裂）— source: technical-preferences.md / ADR-0007
+- **Rendering 锁**：2D Forward+ 默认（必要时切 Compatibility）— source: technical-preferences.md
+- **Physics 锁**：Godot 2D Physics（GodotPhysics2D）—— 本项目 2D，无需 Jolt — source: technical-preferences.md
+- **Platform 锁**：PC (Steam) + Steam Deck 兼容；键鼠主，手柄部分支持，无触屏 — source: technical-preferences.md
+- **大窗口 + 可调字号是核心可访问性需求**（叙事走路游戏）— source: technical-preferences.md
+- **Test 框架锁**：GUT；最小覆盖 70%（核心：路线规划 / 信件状态 / 日志生成 / 纪念物件触发）— source: technical-preferences.md
+- **CI 命令锁**：`godot --headless --no-header --rendering-driver opengl3 --audio-driver Dummy --script tools/ci/lint_runner.gd` + `tests/gdunit4_runner.gd`；Linux runner 需 `libfontconfig1` + `libxcursor1` 依赖 — source: ADR-0007 D-5 + coding-standards.md
+- **`extends SceneTree` 是 `--headless --script` 入口脚本的硬契约**（4.6 仍如此；否则静默 no-op）— source: ADR-0007 D-5
+- **ripgrep 没有 `gdscript` type**：必须 `rg --glob "*.gd"`；`rg --type gdscript` 是硬错误（`*.gd` 注册在 `gap` 类型下）— source: current-best-practices.md
+- **Test 必须 deterministic**：no random seeds, no time-dependent assertions；Test 必须 isolation；Test 不允许 hardcoded data（boundary value 测试除外）；Test 不允许 external API / DB / file I/O — source: coding-standards.md
+- **Save D-6 fixture 排除字段**：`_orphans` 桶 / WalkingSceneSnapshot / Performance 数据均不进 SHA-256 hash 输入 — source: ADR-0008 D-6
+- **Engine.has_singleton / get_singleton_list / ProjectSettings.get_setting("autoload/<name>")** 是 autoload 自检唯一允许 API — source: ADR-0002
+
+### Engine Compatibility Notes
+
+- **Quaternion 默认值变化**（4.6）：从 zero 改为 identity；多数代码不受影响但理论 breaking — source: breaking-changes.md
+- **Glow 处理顺序变化**（4.6）：现在 BEFORE tonemapping（旧版 after），现存 glow 可能视觉不同；调整 WorldEnvironment 的 intensity / blend — source: breaking-changes.md
+- **D3D12 是 Windows 默认 backend**（4.6，旧 Vulkan）— source: breaking-changes.md / current-best-practices.md
+- **Quaternion / Glow / D3D12 三项 4.6 变化对本项目（2D 叙事走路）影响低**，但触及时须验证
+- **GDScript 4.6 不支持 user-level `try/except`**（与 4.3/4.5 一致）；ADR-0003 用 `Callable.is_valid()` + Godot 自身 callback 错误吞没机制实现等价隔离 — source: ADR-0003 + godot-specialist 验证
+
+---
+
+## Manifest Maintenance
+
+- **Re-generate**：当任意 ADR Status 变更（Proposed → Accepted / Accepted → Superseded / 任何 amendment）时，运行 `/create-control-manifest update`
+- **Story 嵌入 Manifest Version**：story 文件创建时记录上方 `Manifest Version` 字段值；`/story-readiness` 检测 stale story
+- **传播变更**：本 manifest 修订 + Forbidden 新增 → 通知团队；查阅每条规则 source ADR 的 Migration Plan 节确认实施时序
+

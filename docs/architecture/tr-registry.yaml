@@ -1,0 +1,945 @@
+# Technical Requirement ID Registry
+#
+# PURPOSE: Persistent, stable IDs for every GDD technical requirement.
+# Prevents TR-ID renumbering across /architecture-review runs.
+#
+# RULES:
+#   - IDs are PERMANENT. Never renumber, never delete (use status: deprecated).
+#   - Add new entries only at the END of each system's list.
+#   - When a GDD requirement is reworded (same intent): update `requirement`
+#     text and add a `revised` date. The ID stays the same.
+#   - When a requirement is removed from the GDD: set status: deprecated.
+#   - When a requirement is split or replaced: set status: superseded-by with
+#     the new TR-ID(s).
+#
+# WRITTEN BY: /architecture-review (appends new entries, never overwrites)
+# READ BY:    /create-stories / /story-done / /story-readiness
+#
+# ID FORMAT: TR-[system-slug]-[NNN]
+# STATUS VALUES: active | deprecated | superseded-by: TR-[system]-NNN
+
+version: 8
+last_updated: "2026-05-19"
+# v4 review (2026-05-17): no TR additions / no renames / no deprecation marks.
+# 119 active TRs unchanged from v3. ADR-0007 Proposed maps to existing TRs only.
+# v5 review (2026-05-17): 2 TRs revised (text only, IDs preserved):
+#   - TR-letter-data-016 / TR-resident-profile-021: N=10 → N=5
+#     to align with ADR-0007 D-6 + ADR-0008 D-6 engineering contract (5x replay).
+# 119 active TRs unchanged in count. No new TRs / no renames / no deprecations.
+# v6 review (2026-05-17): 2 TRs revised (text only, IDs preserved):
+#   - TR-scene-management-008: 5 字段 → v2 schema 4 字段 (CURRENT_VERSION=2,
+#     deleted return_to_location_id, current_scene_id Variant→int) per ADR-0009 D-1.
+#   - TR-scene-management-010: load 路径算法描述对齐 ADR-0009 D-2
+#     (letter-data state 驱动 + transition_completed t=0 anchor + grace 2.0s
+#      + is_residual block) — algorithm replaced but intent preserved.
+# 119 active TRs unchanged in count. No new TRs / no renames / no deprecations.
+# Both TRs remain ✅ Covered after revision (TR-008 by ADR-0004 D-1 + ADR-0009 D-1;
+# TR-010 by ADR-0009 D-2). 5 GAP→COVERED flips this round (registered against
+# existing TR IDs, no registry mutation): TR-letter-data-014/018, TR-scene-management-010/017,
+# TR-time-calendar-018 — all newly covered by ADR-0009 Proposed.
+# v7 review (2026-05-17): 0 TR additions / 0 renames / 0 text revisions / 0 deprecations.
+# 119 active TRs unchanged. ADR-0010 (State Machine Charter — Accepted) covers 4 existing
+# TRs as charter-extracted invariants from approved GDDs (no new requirements):
+#   - TR-letter-data-005: 9-state LetterState + 18 transitions (was GAP, now COVERED via D-1+D-2).
+#   - TR-scene-management-007: location_loaded ↔ dialogue_entered mutual exclusion
+#     (was GAP, now COVERED via D-3+D-5 frame order联锁).
+#   - TR-scene-management-012: SceneManager 5-state machine + transition_failed
+#     (was GAP, now COVERED via D-3).
+#   - TR-time-calendar-011: DayLifecycle 7 phase + Season 4 value charter
+#     (was GAP, now COVERED via D-4 residual freeze cross-3-SM contract).
+# Total covered: 68 → 72 (57.1% → 60.5%). 10/10 ADRs Accepted ✓.
+# v8 review (2026-05-17): 0 TR additions / 0 renames / 0 text revisions / 0 deprecations.
+# 119 active TRs unchanged. ADR-0011 (Content/i18n Pipeline — Proposed, lean mode)
+# covers 7 existing TRs (clean GAP→COVERED, no partial):
+#   - TR-letter-data-001/002/017/020/022: content/letters .md + i18n .po + sidecar
+#     scan + reload_letter_registry dev-only + Steam Deck perf budgets
+#     (D-1 / D-2 / D-3 / D-4 / D-5).
+#   - TR-resident-profile-001/002: content/residents .md + i18n .po (D-1 / D-2 / D-4
+#     same protocol shape as letter-data).
+# Total covered: 72 → 79 (60.5% → 66.4%, distance to PASS 3.6 pp — within hit zone).
+# 10/11 ADRs Accepted + 1 Proposed (ADR-0011). 4 prerequisite ADRs ADR-0001/0002/0007/0008
+# all Accepted ✓ → promote path unblocked.
+# v10 review (2026-05-18): 0 TR additions / 0 renames / 0 text revisions / 0 deprecations.
+# 119 active TRs unchanged. ADR-0012 (Time-Calendar Charter — Proposed, lean mode)
+# covers 11 existing TRs (clean GAP→COVERED, no partial):
+#   - TR-time-calendar-002: in_game_seconds + 4 frozen + focus_lost 不冻结 (D-1).
+#   - TR-time-calendar-003: 9 typed signals 完整签名 (D-2).
+#   - TR-time-calendar-006: lag-spike 单帧 coalesce (D-3).
+#   - TR-time-calendar-009: walk-home cinematic 4.0s 三段 (D-4).
+#   - TR-time-calendar-012: time_scale Settings 滑条 + ConfigFile user profile 持久化 (D-5).
+#   - TR-time-calendar-015: focus_lost 不冻结时间 (D-1 显式不订阅契约 + Alt-3 拒绝).
+#   - TR-time-calendar-016: dialogue 冻结 in_game_seconds (D-1 FROZEN_DIALOGUE + ADR-0009 联锁).
+#   - TR-time-calendar-017: typed signal 强类型签名 4.6 (D-2 enforcement).
+#   - TR-time-calendar-019: reset_to_day_one() new-game API (D-6 + caller guard).
+#   - TR-time-calendar-020: ESC menu 在 walk-home 期间可用 (D-4 layer ≥ 200 + PAUSE_MODE_STOP).
+#   - TR-time-calendar-022: _post_day_ended 启动期自愈 (D-7 + 强制 is_residual=true + push_warning).
+# Total covered: 79 → 90 (66.4% → 75.6%, +5.6 pp 跨过 70% PASS 门槛).
+# 11/12 ADRs Accepted + 1 Proposed (ADR-0012). 7 prerequisite ADRs ADR-0002/0003/0004/0006/0008/0009/0010
+# all Accepted ✓ → promote path unblocked. Time-calendar 系统首个 100% 覆盖 (22/22).
+# 0 cross-ADR conflicts (C(12,2)=66 配对累计). 0 engine compatibility issues.
+# 0 GDD revisions (charter 仅升级为工程合同).
+# v11 review (2026-05-19): 0 TR additions / 0 renames / 0 text revisions / 0 deprecations.
+# 119 active TRs unchanged. Lean incremental review covering ADR-0013 (UI Architecture +
+# Accessibility — Proposed) + ADR-0014 (2D Warm Glow — Proposed) + ADR-0002 amendment
+# (+InputAbstraction autoload at index=5).
+# Both new ADRs introduce new systems (UI/accessibility, lighting) without GDDs yet, so
+# 0 TR coverage flips. Coverage holds at 90/119 = 75.6% (PASS threshold 70% ✓).
+# 12/14 ADRs Accepted + 2 Proposed (ADR-0013, ADR-0014).
+# Cross-ADR conflict matrix: C(14,2) = 91 配对. 1 BLOCKING conflict found:
+#   - ADR-0014 D-3 LightingSystem._exit_tree() calls unregister_priority_listener(
+#     signal_name, callable) but ADR-0003 only defines unregister_priority_listener(handle: int).
+#     Resolution: amend ADR-0014 to store int handles in _ready() and pass to unregister.
+# Engine compatibility audit (godot-specialist agent):
+#   - ADR-0013: AccessibilityRole API structure needs verification (BLOCKING per agent #2,
+#     OK per agent #1 — verdict UNCERTAIN, requires Godot 4.6 official doc check).
+#   - ADR-0013: Dual-focus global toggle warning — contradicts 4.6 simultaneous focus design.
+#   - ADR-0014: unregister API mismatch (BLOCKING, same as cross-ADR conflict above).
+#   - All other APIs (FoldableContainer 4.5+, AccessKit 4.5+, Tween.set_parallel,
+#     PointLight2D batching, glow-before-tonemap) verified OK.
+# Verdict: 🟡 CONCERNS — Coverage PASS, but 2 BLOCKING issues require ADR amendments
+# before ADR-0013/0014 can be promoted to Accepted.
+# Non-blocking issues: stale architecture.md §7.1 ADR-0015 reference (content merged into
+# ADR-0013); user://settings.cfg multi-writer pattern undocumented (3 ADRs write sections).
+# See architecture-review-2026-05-19-v11.md for full report.
+
+requirements:
+
+  # ─── letter-data-system (22 TRs) ─────────────────────────────────────────
+  - id: TR-letter-data-001
+    system: letter-data
+    gdd: design/gdd/letter-data-system.md
+    requirement: "LetterResource (.tres) 持有 schema 字段；正文文本外置为 content/letters/{id}_{locale}.md 按需加载并支持热重载"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-letter-data-002
+    system: letter-data
+    gdd: design/gdd/letter-data-system.md
+    requirement: "所有 user-facing 字符串字段是 i18n_key（指向 .po 或同等格式）；机器可读字段（enum、tag id、resource ref）保持英文 ID 不翻译"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-letter-data-003
+    system: letter-data
+    gdd: design/gdd/letter-data-system.md
+    requirement: "LetterDataSystem 独占 letter 状态写权限；下游通过 mutation API（mark_delivered 等）请求修改，不直接改 Resource"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-letter-data-004
+    system: letter-data
+    gdd: design/gdd/letter-data-system.md
+    requirement: "typed signal bus：letter_state_changed(id, from, to) 主信号 + letter_picked_up / letter_delivered / letter_expired / letter_unreachable 4 个派生便利信号"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-letter-data-005
+    system: letter-data
+    gdd: design/gdd/letter-data-system.md
+    requirement: "9 状态 LetterState 状态机（locked / available_at_office / in_postman_bag / delivered_unread / delivered / returned_to_office / expired / archived / unreachable）+ ~17 转移；delivered 不可逆"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-letter-data-006
+    system: letter-data
+    gdd: design/gdd/letter-data-system.md
+    requirement: "L1 可领判定 / L2 过期判定 / L3 情感天气仲裁（三键 intensity + ts + neg_lex）/ L4 effect 执行顺序，四公式 deterministic"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-letter-data-007
+    system: letter-data
+    gdd: design/gdd/letter-data-system.md
+    requirement: "LetterDataSaveData typed sub-Resource 序列化 per_letter_state（state / delivered_on_day / delivered_at_timestamp / dialogue_completed / read_by_player）"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-letter-data-008
+    system: letter-data
+    gdd: design/gdd/letter-data-system.md
+    requirement: "LetterDataSystem.serialize() 主线程同步 P95 + 2σ ≤ 0.7 ms（Foundation tier，样本 ≥ 200，含 P50/P95/P99 + stddev）"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-letter-data-009
+    system: letter-data
+    gdd: design/gdd/letter-data-system.md
+    requirement: "deserialize() 返回 orphan_count（per_letter_state 中引用了已删除 letter_id 的条目数）给 SaveSystem 做 Rule 6 阈值聚合"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-letter-data-010
+    system: letter-data
+    gdd: design/gdd/letter-data-system.md
+    requirement: "Aliases 5-step save migration 算法（real-id 优先 / alias 解析 / _orphans 隔离 / alias collision 拒绝 / runtime state 完整 carry over）"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-letter-data-011
+    system: letter-data
+    gdd: design/gdd/letter-data-system.md
+    requirement: "MIN_SUPPORTED_VERSION + CURRENT_VERSION 双锚点 schema 协议；越界拒绝加载 / 区间内走 migrator 链"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-letter-data-012
+    system: letter-data
+    gdd: design/gdd/letter-data-system.md
+    requirement: "通过 DayManager.register_priority_listener(day_started/ended/season_ended, HIGHEST=0) 订阅，保证 L1/L2/carve-out 在所有下游之前完成"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-letter-data-013
+    system: letter-data
+    gdd: design/gdd/letter-data-system.md
+    requirement: "编辑器加载期校验流水线：requires_letter_ids 环检测 / 重复 id / prose fuel 字数下限 / arc lint 1+2+3 / journal_excerpt 30-80 字 / postman_relationship_note_key 矩阵存在性 / sidecar status 发布门 / available>=expires"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-letter-data-014
+    system: letter-data
+    gdd: design/gdd/letter-data-system.md
+    requirement: "dialogue_resume_required(letter_id) 信号在 SceneManager.transition_completed 后 2.0±0.1s 触发，协调 SaveSystem + SceneManager 重入对话场景"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-letter-data-015
+    system: letter-data
+    gdd: design/gdd/letter-data-system.md
+    requirement: "residual 子态 read-only 写保护：DayManager.current_season_state==residual 时所有 letter mutation API 进入拒绝模式 + 日志告警"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-letter-data-016
+    system: letter-data
+    gdd: design/gdd/letter-data-system.md
+    requirement: "N=5 重放 SHA-256 确定性：序列化 (per_letter_state, delivered_on_day, delivered_at_timestamp, ordered_signal_emission_log, ordered_effect_invocation_log) 元组，5 次哈希完全相同"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-letter-data-017
+    system: letter-data
+    gdd: design/gdd/letter-data-system.md
+    requirement: "tools/check_monologue_status.gd 在构建管线中扫描所有 letter sidecar；status ∉ {polished, locked} 则拒绝构建"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-letter-data-018
+    system: letter-data
+    gdd: design/gdd/letter-data-system.md
+    requirement: "dialogue_scene_path 是字符串路径，运行时懒加载（避免 .tres 内嵌 PackedScene 导致 Steam Deck 内存爆炸）"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-letter-data-019
+    system: letter-data
+    gdd: design/gdd/letter-data-system.md
+    requirement: "Ending-trigger letter 标记 API（bool 返回值）供 DayManager 启动期自愈检测 is_residual 失同步状态（save-load Edge D.1 carry-forward）"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-letter-data-020
+    system: letter-data
+    gdd: design/gdd/letter-data-system.md
+    requirement: "reload_letter_registry() dev-only API：只重读静态 LetterRegistry .tres，不重置 runtime per_letter_state"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-letter-data-021
+    system: letter-data
+    gdd: design/gdd/letter-data-system.md
+    requirement: "reset_to_initial() 清空 runtime per_letter_state 回到 day=1 初始（新游戏 / quarantine 后调用）"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-letter-data-022
+    system: letter-data
+    gdd: design/gdd/letter-data-system.md
+    requirement: "Performance budgets on Steam Deck baseline：L1 evaluation P95 ≤ 2ms / body-text first-load P95 ≤ 16ms / serialize P95 ≤ 0.7ms（100 次循环）"
+    created: 2026-05-16
+    status: active
+
+  # ─── time-calendar (22 TRs) ──────────────────────────────────────────────
+  - id: TR-time-calendar-001
+    system: time-calendar
+    gdd: design/gdd/time-calendar.md
+    requirement: "DayManager autoload singleton（src/core/day_manager.gd）是项目唯一时间源；必须是第 1 个 autoload（CI lint 卡）"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-time-calendar-002
+    system: time-calendar
+    gdd: design/gdd/time-calendar.md
+    requirement: "in_game_seconds 0–86400（float 累加 + int 输出）+ time_scale 缩放（默认 24.0）+ 4 个 frozen condition（菜单 / dialogue / walk_home 后 / 写日志中）+ focus_lost 不冻结"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-time-calendar-003
+    system: time-calendar
+    gdd: design/gdd/time-calendar.md
+    requirement: "9 个 typed signals（Godot 4.6 typed signature）：day_started/ended、season_started/ended、phase_changed、late_night_warning/pulse、walk_home_started/completed"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-time-calendar-004
+    system: time-calendar
+    gdd: design/gdd/time-calendar.md
+    requirement: "hour_tick 不是普通 Godot signal，是 opt-in priority listener bus：只对显式调用 register_priority_listener('hour_tick', ...) 的模块发射；plain .connect() 无效"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-time-calendar-005
+    system: time-calendar
+    gdd: design/gdd/time-calendar.md
+    requirement: "ListenerPriority enum {HIGHEST=0, NORMAL=100, LOWEST=999} + register_priority_listener(signal, callable, priority) + unregister_priority_listener；按 priority 升序触发"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-time-calendar-006
+    system: time-calendar
+    gdd: design/gdd/time-calendar.md
+    requirement: "lag-spike coalesce：单帧跨多 hour/phase 边界仅发射单次 hour_tick(latest) / phase_changed(oldest→newest)，跳过中间值"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-time-calendar-007
+    system: time-calendar
+    gdd: design/gdd/time-calendar.md
+    requirement: "TimeCalendarSaveData typed Resource（version + current_day + current_season + is_residual 共 4 字段），写入 SaveData root 的 time_calendar 子键"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-time-calendar-008
+    system: time-calendar
+    gdd: design/gdd/time-calendar.md
+    requirement: "DayManager 自身 P95 ≤ 0.1 ms / phase_changed 端到端 ≤ 2 ms / hour_tick ≤ 1 ms / late_night signals ≤ 0.5 ms / walk_home signals ≤ 1 ms / day_started ≤ 4 ms / day_ended ≤ 4 ms / serialize ≤ 0.7 ms"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-time-calendar-009
+    system: time-calendar
+    gdd: design/gdd/time-calendar.md
+    requirement: "Walk-home cinematic（迪发果带回家剪影）= fade 1.5s + walk 2.0s + fade-from 0.5s 共 4.0s；非引擎瞬移而是 diegetic 步行剪影"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-time-calendar-010
+    system: time-calendar
+    gdd: design/gdd/time-calendar.md
+    requirement: "Season.residual 子态完全冻结：hour_tick / phase_changed / day_started / day_ended 全部不发射；letter-data 状态保持 frozen"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-time-calendar-011
+    system: time-calendar
+    gdd: design/gdd/time-calendar.md
+    requirement: "DayLifecycle 7 态状态机（at_home_morning / in_town_active / in_town_late_night_warning / walk_home_transition / at_home_late_night / writing_journal / between_days）+ Season 5 态状态机"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-time-calendar-012
+    system: time-calendar
+    gdd: design/gdd/time-calendar.md
+    requirement: "Player-exposed time_scale Settings 滑条（慢 16 / 中 24 / 快 48）；持久化在 user profile（非 game save），跨档继承；切换立即生效不重置 in_game_seconds"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-time-calendar-013
+    system: time-calendar
+    gdd: design/gdd/time-calendar.md
+    requirement: "DayManager 用 try/catch 包住每个 priority listener 调用，单一 listener 抛异常不阻断后续；single failure 不破坏单调性"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-time-calendar-014
+    system: time-calendar
+    gdd: design/gdd/time-calendar.md
+    requirement: "lag-spike 单帧 _process 总耗时 < 8.3 ms 半帧硬契约（@60fps），即便单帧跨多 hour/phase 边界 coalesce 后仍满足"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-time-calendar-015
+    system: time-calendar
+    gdd: design/gdd/time-calendar.md
+    requirement: "focus_lost / 窗口最小化不冻结时间（D6 cleanup）；防止挂机刷时间绕过 walk_home 节奏意图"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-time-calendar-016
+    system: time-calendar
+    gdd: design/gdd/time-calendar.md
+    requirement: "Dialogue 场景激活时 in_game_seconds 冻结（Rule 2 frozen condition #2），letter L3 仲裁的 ts 不受对话阅读时长污染"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-time-calendar-017
+    system: time-calendar
+    gdd: design/gdd/time-calendar.md
+    requirement: "Godot 4.6 typed signal 强类型签名：signal day_started(day: int) 等；下游 .connect() 必须对齐 typed 签名（4.6 不再容忍 untyped lambda）"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-time-calendar-018
+    system: time-calendar
+    gdd: design/gdd/time-calendar.md
+    requirement: "Dialogue grace：若 in_game_seconds 跨过 86400 时玩家正处于 dialogue，walk-home 过场延后至 dialogue 结束后再触发；期间 in_game_seconds 仍 clamp 于 86400"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-time-calendar-019
+    system: time-calendar
+    gdd: design/gdd/time-calendar.md
+    requirement: "reset_to_day_one() new-game API：把 DayManager 状态完全清回首次游戏初值"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-time-calendar-020
+    system: time-calendar
+    gdd: design/gdd/time-calendar.md
+    requirement: "ESC menu 在 walk-home 过场期间可用（菜单层覆盖在 fade/cinematic 视觉之上）；菜单关闭后过场从被打断处续播"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-time-calendar-021
+    system: time-calendar
+    gdd: design/gdd/time-calendar.md
+    requirement: "is_residual 切换时序：必须在 day_ended 全部 priority listener（含 LOWEST=999 SaveSystem）完成后的 _post_day_ended 钩子内才切到 true（save-load Rule 9.5 carry-forward）"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-time-calendar-022
+    system: time-calendar
+    gdd: design/gdd/time-calendar.md
+    requirement: "_post_day_ended 启动期自愈：检测 letter_data 含 ending-trigger letter delivered 且 is_residual=false → 自动修正 is_residual=true + push_warning（save-load Edge D.1 carry-forward）"
+    created: 2026-05-16
+    status: active
+
+  # ─── scene-management (17 TRs) ───────────────────────────────────────────
+  - id: TR-scene-management-001
+    system: scene-management
+    gdd: design/gdd/scene-management.md
+    requirement: "SceneManager autoload，DayManager 之后、其他 Core/Feature 系统之前；脱离场景树存在"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-scene-management-002
+    system: scene-management
+    gdd: design/gdd/scene-management.md
+    requirement: "LocationID enum + LOCATION_PATHS Dictionary 受控字典进 entities.yaml registry；walking 走 LocationID，dialogue 保留 dialogue_scene_path 字符串（命名空间二分）"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-scene-management-003
+    system: scene-management
+    gdd: design/gdd/scene-management.md
+    requirement: "LocationID enum int 值锁定后永不复用：删除地点 → DEPRECATED_* 标记不复用 int；保障旧存档兼容"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-scene-management-004
+    system: scene-management
+    gdd: design/gdd/scene-management.md
+    requirement: "TransitionStyle enum 5 值（FADE_BLACK / FADE_DISSOLVE / FADE_HOLD_BLACK / INSTANT / CINEMATIC）+ transition_to(location, style, payload) -> Signal 唯一切换入口"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-scene-management-005
+    system: scene-management
+    gdd: design/gdd/scene-management.md
+    requirement: "Priority listener bus 与 DayManager 同款 palette（HIGHEST=0/NORMAL=100/LOWEST=999）；register_priority_listener / unregister_priority_listener API"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-scene-management-006
+    system: scene-management
+    gdd: design/gdd/scene-management.md
+    requirement: "WalkingSceneSnapshot autoload-held（不进磁盘 save）保存 return_location_id / return_spawn_point / return_facing / ambient_state_snapshot 供 dialogue carve-out"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-scene-management-007
+    system: scene-management
+    gdd: design/gdd/scene-management.md
+    requirement: "location_loaded 与 dialogue_entered 互斥发射（B1 锁）：walking 切换路径只发 location_loaded；dialogue 切换路径只发 dialogue_entered"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-scene-management-008
+    system: scene-management
+    gdd: design/gdd/scene-management.md
+    requirement: "SceneManagerSaveData typed Resource v2 schema 4 字段（version / current_scene_id int / spawn_point / facing），CURRENT_VERSION=2 per ADR-0009 D-1（v1→v2 删除 return_to_location_id + current_scene_id Variant→int 收紧）；serialize P95 ≤ 0.5 ms"
+    created: 2026-05-16
+    revised: 2026-05-17
+    status: active
+
+  - id: TR-scene-management-009
+    system: scene-management
+    gdd: design/gdd/scene-management.md
+    requirement: "CanvasLayer 层级硬契约：_fade_layer.layer=100, _loading_indicator.layer=150, ESC menu.layer=200，更高层 UI ≥ 250"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-scene-management-010
+    system: scene-management
+    gdd: design/gdd/scene-management.md
+    requirement: "dialogue_resume_required load 路径：letter-data 检测 delivered_unread + dialogue_completed=false → grace timer 2.0s（process_always=true / ignore_time_scale=true）→ transition_to(dialogue_scene_path, FADE_DISSOLVE) → t=0 anchor 在 SceneManager.transition_completed → emit dialogue_resume_required(letter_id)；is_residual=true 时跳过（ADR-0008 D-5 边界）；ADR-0009 D-2 工程入口契约"
+    created: 2026-05-16
+    revised: 2026-05-17
+    status: active
+
+  - id: TR-scene-management-011
+    system: scene-management
+    gdd: design/gdd/scene-management.md
+    requirement: "Residual 模式（residual_overlay_active=true）拒绝 dialogue transition + 居民门 trigger disable + 不发 dialogue_entered（letter-data S4 写保护的镜像）"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-scene-management-012
+    system: scene-management
+    gdd: design/gdd/scene-management.md
+    requirement: "SceneManager 5 态状态机（idle / fading_out / loading / cinematic_payload / fading_in）+ transition_failed(reason) 信号"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-scene-management-013
+    system: scene-management
+    gdd: design/gdd/scene-management.md
+    requirement: "8 小时 session 监控：SceneManager autoload 占用 ≤ 50 MB（不含场景树本身）；总 RSS ≤ 1.5 GB"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-scene-management-014
+    system: scene-management
+    gdd: design/gdd/scene-management.md
+    requirement: "location_loaded 端到端 P95 < 5 ms（HIGHEST Path Events 1.0 + NORMAL Trigger 0.3 + Lighting 1.0 + Audio 1.0 + Player 0.3 + UI 0.3 = 3.9ms + 1.1ms 余量）"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-scene-management-015
+    system: scene-management
+    gdd: design/gdd/scene-management.md
+    requirement: "reload_location_paths() dev-only static-only / reset_to_initial_location() new-game cleanup"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-scene-management-016
+    system: scene-management
+    gdd: design/gdd/scene-management.md
+    requirement: "change_scene_to_packed 加载失败 / LOCATION_PATHS 缺失 / DEPRECATED_* → fallback FAMILY_HOME + transition_failed 信号；dev assert 中止 / release 写 error log 继续"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-scene-management-017
+    system: scene-management
+    gdd: design/gdd/scene-management.md
+    requirement: "dialogue_scene_path 字符串懒加载（不嵌入 LetterResource .tres）；与 letter-data TR-letter-data-018 协同"
+    created: 2026-05-16
+    status: active
+
+  # ─── save-load (33 TRs) ──────────────────────────────────────────────────
+  - id: TR-save-load-001
+    system: save-load
+    gdd: design/gdd/save-load.md
+    requirement: "SaveSystem autoload 单例；加载顺序硬契约：DayManager + 三上游 stateful 系统 < SaveSystem < game-flow；project.godot CI lint 卡"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-save-load-002
+    system: save-load
+    gdd: design/gdd/save-load.md
+    requirement: "SaveData typed Resource root：4 元数据字段（version / schema_fingerprint / saved_at_iso / save_uuid）+ N 个 sub-Resource 槽（letter_data / time_calendar / scene_manager + 未来）"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-save-load-003
+    system: save-load
+    gdd: design/gdd/save-load.md
+    requirement: "公开 API 共 6 个（save_now / load_latest / has_valid_save / quarantine_current_save / reload_resources / get_last_save_result）+ 3 信号；不存在 save_partial / save_letter / save_async 分裂入口"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-save-load-004
+    system: save-load
+    gdd: design/gdd/save-load.md
+    requirement: "异步结果通过 save_completed / load_completed / resources_reloaded 信号上报；call_deferred emit 到主线程；不在工作线程内直接 emit"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-save-load-005
+    system: save-load
+    gdd: design/gdd/save-load.md
+    requirement: "save_now() 唯一调用时机 = DayManager.day_ended LOWEST=999 priority listener 内 + dev console；不存在 manual save / quicksave / interval auto-save / quit-to-desktop save / scene-switch save"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-save-load-006
+    system: save-load
+    gdd: design/gdd/save-load.md
+    requirement: "save_now() 主线程同步阶段 ≤ 5.0 ms 硬上限：A serialize ≤ 4.0ms + B build SaveData ≤ 1.5ms + C dispatch ≤ 0.1ms + G signal ≤ 0.05ms"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-save-load-007
+    system: save-load
+    gdd: design/gdd/save-load.md
+    requirement: "WorkerThreadPool.add_task fire-and-forget 异步 I/O：写 .tmp + backup rotation + atomic rename 全部 off-main-thread；线程内禁触 SceneTree/Node/Viewport/Input"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-save-load-008
+    system: save-load
+    gdd: design/gdd/save-load.md
+    requirement: "WorkerThreadPool task_id 必须保留在 _in_flight_task_ids；SaveSystem._exit_tree() 与 NOTIFICATION_WM_CLOSE_REQUEST 内必须调 wait_for_task_completion(task_id) 防回调悬空（ADR-0001 R-1）"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-save-load-009
+    system: save-load
+    gdd: design/gdd/save-load.md
+    requirement: "Atomic write 协议：写 main.res.tmp → backup rotation → DirAccess.rename_absolute(.tmp → main.res) 原子换名；任何时刻 main.res 要么不存在要么完整"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-save-load-010
+    system: save-load
+    gdd: design/gdd/save-load.md
+    requirement: "N=3 rolling backup：backup_001/002/003 + main 共 4 文件；倒序滚动（先删 003 → 002→003 → 001→002 → main→001）；总 I/O ≤ 4 次 metadata-only rename < 1ms"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-save-load-011
+    system: save-load
+    gdd: design/gdd/save-load.md
+    requirement: "Dual-anchor 版本协议：MIN_SUPPORTED_VERSION + CURRENT_VERSION；version > CURRENT 拒绝 / version < MIN 拒绝 / MIN ≤ version < CURRENT 走链式 migrator"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-save-load-012
+    system: save-load
+    gdd: design/gdd/save-load.md
+    requirement: "schema_fingerprint = SHA-256(sorted keys).hex().substr(0,16) 软警告；fingerprint mismatch dev build 黄 toast / release 仅日志；不参与 D5 错误恢复路径"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-save-load-013
+    system: save-load
+    gdd: design/gdd/save-load.md
+    requirement: "4 类损坏分层恢复：FORMAT_CORRUPT 自动回滚 backup → VERSION_TOO_NEW/OLD 玩家选 quarantine → ORPHAN_OVERFLOW 玩家选 isolate-or-quarantine → ALL_BACKUPS_CORRUPT 自动 quarantine"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-save-load-014
+    system: save-load
+    gdd: design/gdd/save-load.md
+    requirement: "quarantine_current_save 永不静默覆盖：rename main.res 到 user://save/quarantine/{iso}_{uuid_short}_{REASON}_seq{NN}.res（F6 防同秒/同 uuid/同 reason 碰撞）"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-save-load-015
+    system: save-load
+    gdd: design/gdd/save-load.md
+    requirement: "SaveResult enum 6 值（PENDING/OK/FAIL_DISK_FULL/FAIL_PERMISSION/FAIL_VALIDATION/FAIL_UNKNOWN）+ LoadResult enum 7 值 + QuarantineReason enum 6 值"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-save-load-016
+    system: save-load
+    gdd: design/gdd/save-load.md
+    requirement: "STATIC_SLOTS 静态列表（['letter_data','time_calendar','scene_manager']）必须与 SaveData @export 字段集合手动同步；CI lint 卡 diff"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-save-load-017
+    system: save-load
+    gdd: design/gdd/save-load.md
+    requirement: "Forbidden pattern：非 save_system.gd 文件 grep `user://save` 字面量 → CI reject；任何场景节点禁止直接读写 user://save/"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-save-load-018
+    system: save-load
+    gdd: design/gdd/save-load.md
+    requirement: "Forbidden design：不存在 manual save / quicksave / interval auto-save UI（D2 锁）；玩家 Settings 不暴露任何 save-load knob（H.7 锁）"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-save-load-019
+    system: save-load
+    gdd: design/gdd/save-load.md
+    requirement: "Residual 写保护：DayManager.is_residual=true 时 save_now() 直接返 FAIL_VALIDATION + push_warning + 不入 WorkerThreadPool；main.res / backup 链不变"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-save-load-020
+    system: save-load
+    gdd: design/gdd/save-load.md
+    requirement: "30s in-flight watchdog：WorkerThreadPool 任务派发后超 30s 未完成 → 强制 reset _async_in_flight + emit save_completed(FAIL_UNKNOWN) + dev red toast（Edge A.2）"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-save-load-021
+    system: save-load
+    gdd: design/gdd/save-load.md
+    requirement: "State token 防 stale async signal：每次状态切换 inc _state_token；save_completed handler 比对到达时 token = 派发时 token 才接受（Edge K.2）"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-save-load-022
+    system: save-load
+    gdd: design/gdd/save-load.md
+    requirement: "Dev-only debug_* APIs（reload_resources / dev_dump_now / debug_inject_fail / debug_corrupt_main_res / debug_force_quarantine / debug_print_state）release build 源码层删除（if OS.is_debug_build() 守卫 + CI grep 防泄漏）"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-save-load-023
+    system: save-load
+    gdd: design/gdd/save-load.md
+    requirement: "dev_dump.tres 文本格式镜像：每次 save 成功后额外写 user://save/dev_dump.tres（仅 dev build / OS.is_debug_build()=true）；不进 atomic write/backup/fingerprint"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-save-load-024
+    system: save-load
+    gdd: design/gdd/save-load.md
+    requirement: "CI baseline.json + 20% 回归阈值（P95_ratio ≤ 1.20）+ lag-spike P99 ≤ 8.3 ms（半帧 60fps）双轨；样本 ≥ 200，含 P50/P95/P99 + stddev，使用 P95 + 2σ 门槛（ADR-0001 R-2 Windows QPC 抖动补偿）"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-save-load-025
+    system: save-load
+    gdd: design/gdd/save-load.md
+    requirement: "SaveSystem 7 态状态机（BOOT / IDLE_NO_SAVE / IDLE_VALID / IDLE_RESIDUAL / SAVING / LOADING / AWAITING_PLAYER_CHOICE）+ 13 条 transition + 单调不变量"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-save-load-026
+    system: save-load
+    gdd: design/gdd/save-load.md
+    requirement: "UX 语言契约：所有玩家可见文案禁用 error / 错误 / failed / corrupt / 损坏 / lost / 丢失 / 删除 / 覆盖 / 替换 等词；按钮 label 含动作语义（[开始新的] 而非 [确定]）"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-save-load-027
+    system: save-load
+    gdd: design/gdd/save-load.md
+    requirement: "CanvasLayer 层级（toast=200 / modal=300 / dev=400）；SaveSystem 不直接持有任何 CanvasLayer 节点（UI 通过信号订阅渲染）"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-save-load-028
+    system: save-load
+    gdd: design/gdd/save-load.md
+    requirement: "Forbidden pattern legacy_call_deferred_string_signal_form：禁用 call_deferred('emit_signal', '<name>', args)；改用 signal.emit.call_deferred(args)（4.5+ 官方推荐）"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-save-load-029
+    system: save-load
+    gdd: design/gdd/save-load.md
+    requirement: "Tiered serialize budget（ADR-0001 D-1）：Foundation tier 三系统 P95 ≤ 0.7 ms（资格封闭）/ Feature tier 单系统硬契约 P95 ≤ 0.3 ms（不允许借支）；容量 3×0.7 + 6×0.3 = 3.9 ms"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-save-load-030
+    system: save-load
+    gdd: design/gdd/save-load.md
+    requirement: "day_ended 整帧 priority listener 总预算（ADR-0001 D-2）：HIGHEST ≤ 1.0/1.5 + NORMAL ≤ 1.5/2.0 + LOWEST SaveSystem ≤ 5.0 + _post_day_ended ≤ 0.3/0.5；整帧 P95 ≤ 6.45 / P99 ≤ 8.3"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-save-load-031
+    system: save-load
+    gdd: design/gdd/save-load.md
+    requirement: "orphan_count 聚合 clamp [0, MAX_PER_SYSTEM=1000]；total_orphans ≥ threshold(5) 触发 AWAITING_PLAYER_CHOICE / 否则 OK_WITH_ORPHAN_QUARANTINE 静默"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-save-load-032
+    system: save-load
+    gdd: design/gdd/save-load.md
+    requirement: "启动期 4 步自检（_ready）：(1) mkdir user://save/ + quarantine/ (2) 扫 .tmp 残留直接删 (3) 扫 backup 超额按 mtime 删 (4) has_valid_save 探测；任一步失败不阻塞游戏启动"
+    created: 2026-05-16
+    status: active
+
+  - id: TR-save-load-033
+    system: save-load
+    gdd: design/gdd/save-load.md
+    requirement: "Cross-system carry-forward：每个 stateful 系统必须实现 serialize() / deserialize(返 orphan_count) / reload_xxx_registry()（dev-only static reload，不重置 runtime）/ reset_to_initial()（new-game runtime 清回首次游戏值）"
+    created: 2026-05-16
+    status: active
+
+  # ─── resident-profile (25 TRs) ──────────────────────────────────────────
+  - id: TR-resident-profile-001
+    system: resident-profile
+    gdd: design/gdd/resident-profile.md
+    requirement: "ResidentProfile (.tres) Resource 子类持有 schema 字段；侧写正文 / 家世 / 邮差私人笔记外置为 content/residents/{id}_{locale}.md 按需加载并支持热重载"
+    created: 2026-05-17
+    status: active
+
+  - id: TR-resident-profile-002
+    system: resident-profile
+    gdd: design/gdd/resident-profile.md
+    requirement: "所有 user-facing 字符串字段是 i18n_key（指向 content/i18n/residents_{locale}.po）；机器 ID 用英文 snake_case StringName 不翻译"
+    created: 2026-05-17
+    status: active
+
+  - id: TR-resident-profile-003
+    system: resident-profile
+    gdd: design/gdd/resident-profile.md
+    requirement: "MVP 居民数 = 12（D-RP1 锁）；超 12 触发 lint L1 warning 而非阻断（narrative-director 审批）"
+    created: 2026-05-17
+    status: active
+
+  - id: TR-resident-profile-004
+    system: resident-profile
+    gdd: design/gdd/resident-profile.md
+    requirement: "ResidentProfile schema 4 字段分组（Identity / AI Fuel / Narrative Metadata / Schedule），含 id/aliases/version/display_name_key/home_location/status + subtext/key_image/writer_voice + theme_tags/family_relations/arc_id + leaves_day/leaves_trigger_by_letter/leave_reason_key"
+    created: 2026-05-17
+    status: active
+
+  - id: TR-resident-profile-005
+    system: resident-profile
+    gdd: design/gdd/resident-profile.md
+    requirement: "PostmanProfile + PostmanRegistry 单实例（MVP `the_postman`），schema 通过独立 .tres 资源承载，预留多 sender 扩展（NG+ / DLC / 角色切换）"
+    created: 2026-05-17
+    status: active
+
+  - id: TR-resident-profile-006
+    system: resident-profile
+    gdd: design/gdd/resident-profile.md
+    requirement: "PostmanRelationMatrix typed Resource (sparse Array of RelationEntry triples: sender_id × recipient_id × note_key × relationship_tone)；MVP 12 entries"
+    created: 2026-05-17
+    status: active
+
+  - id: TR-resident-profile-007
+    system: resident-profile
+    gdd: design/gdd/resident-profile.md
+    requirement: "ResidentRelationLink (居民×居民) 稀疏建模为 ResidentProfile.family_relations 字段；spouse/sibling/parent-child 单向缺失 lint L9 warning"
+    created: 2026-05-17
+    status: active
+
+  - id: TR-resident-profile-008
+    system: resident-profile
+    gdd: design/gdd/resident-profile.md
+    requirement: "Leave Trigger 双轴（calendar leaves_day + letter leaves_trigger_by_letter）；letter-data 零侵入实现（订阅已有 letter_delivered 信号回填 _scheduled_leaves 缓冲）"
+    created: 2026-05-17
+    status: active
+
+  - id: TR-resident-profile-009
+    system: resident-profile
+    gdd: design/gdd/resident-profile.md
+    requirement: "ResidentProfileSaveData typed sub-Resource（per_resident_state {status, actual_leave_day, leave_reason_resolved} + scheduled_leaves Dictionary[StringName→int]）"
+    created: 2026-05-17
+    status: active
+
+  - id: TR-resident-profile-010
+    system: resident-profile
+    gdd: design/gdd/resident-profile.md
+    requirement: "ResidentDataSystem.serialize() 主线程同步 P95 + 2σ ≤ 0.3 ms（Feature tier，ADR-0001 D-1 / D-3 / V-2 锁，CI baseline +20% 回归阈值，样本 ≥ 200）"
+    created: 2026-05-17
+    status: active
+
+  - id: TR-resident-profile-011
+    system: resident-profile
+    gdd: design/gdd/resident-profile.md
+    requirement: "deserialize() 返 orphan_count（per_resident_state 与 scheduled_leaves 中引用了已删除 resident_id 的条目数双源聚合）"
+    created: 2026-05-17
+    status: active
+
+  - id: TR-resident-profile-012
+    system: resident-profile
+    gdd: design/gdd/resident-profile.md
+    requirement: "PlaceholderResident（id=<unknown_resident>, home_location=FAMILY_HOME 兜底）+ PlaceholderRelationEntry（note_key=relation.placeholder.no_context, tone=neutral）运行时容错；dev push_warning, release log only"
+    created: 2026-05-17
+    status: active
+
+  - id: TR-resident-profile-013
+    system: resident-profile
+    gdd: design/gdd/resident-profile.md
+    requirement: "14 lint 编辑器加载期校验流水线（L1 居民数>12 / L2-L4 字数下限 / L5-L7 RelationMatrix / L8-L11 leave 字段 / L12 dup id / L13 alias collision / L14 arc_id registry）"
+    created: 2026-05-17
+    status: active
+
+  - id: TR-resident-profile-014
+    system: resident-profile
+    gdd: design/gdd/resident-profile.md
+    requirement: "ResidentProfile Inspector @export_group 4 分组（Identity / AI Fuel / Narrative Metadata / Schedule）；4.6 inspector 限制时降级 EditorPlugin（spike + ADR）"
+    created: 2026-05-17
+    status: active
+
+  - id: TR-resident-profile-015
+    system: resident-profile
+    gdd: design/gdd/resident-profile.md
+    requirement: "ResidentStatus 4 状态机（present / left / deceased / archived）+ transitions（calendar/letter 双轴 → left；季节 → archived 终态；不可逆）"
+    created: 2026-05-17
+    status: active
+
+  - id: TR-resident-profile-016
+    system: resident-profile
+    gdd: design/gdd/resident-profile.md
+    requirement: "信号契约：resident_status_changed(id, from, to) 主信号 + recipient_left(id) / recipient_archived(id) 派生便利信号；同 resident 整生命周期 recipient_left ≤ 1 次（idempotency guard）"
+    created: 2026-05-17
+    status: active
+
+  - id: TR-resident-profile-017
+    system: resident-profile
+    gdd: design/gdd/resident-profile.md
+    requirement: "R1-R4 公式 deterministic（R1 leave 双轴判定 + R2 scheduled_leaves 更新 idempotent + R3 同帧多 resident leave 字典序排序 + R4 profile/relation lookup 含 alias + placeholder fallback）"
+    created: 2026-05-17
+    status: active
+
+  - id: TR-resident-profile-018
+    system: resident-profile
+    gdd: design/gdd/resident-profile.md
+    requirement: "API 接口契约：get_profile/get_relation/get_postman/get_family_relations 各 P95 ≤ 0.05 ms；mark_left ≤ 0.1 ms（含信号 emit）；deserialize ≤ 5 ms"
+    created: 2026-05-17
+    status: active
+
+  - id: TR-resident-profile-019
+    system: resident-profile
+    gdd: design/gdd/resident-profile.md
+    requirement: "ResidentDataSystem 独占 resident status 写权限；静态 schema 资源（ResidentProfile / PostmanProfile / PostmanRelationMatrix）只读；下游禁止 ResourceLoader 直接 load"
+    created: 2026-05-17
+    status: active
+
+  - id: TR-resident-profile-020
+    system: resident-profile
+    gdd: design/gdd/resident-profile.md
+    requirement: "通过 DayManager.register_priority_listener(day_started/day_ended/season_ended, NORMAL=100) 订阅；不订阅 hour_tick；帧序在 LetterDataSystem (HIGHEST=0) 之后"
+    created: 2026-05-17
+    status: active
+
+  - id: TR-resident-profile-021
+    system: resident-profile
+    gdd: design/gdd/resident-profile.md
+    requirement: "N=5 重放 SHA-256 确定性：序列化 (per_resident_state, scheduled_leaves, ordered_signal_emission_log) 元组，5 次哈希完全相同"
+    created: 2026-05-17
+    status: active
+
+  - id: TR-resident-profile-022
+    system: resident-profile
+    gdd: design/gdd/resident-profile.md
+    requirement: "Residual 子态 read-only 写保护：DayManager.current_season_state==residual 时所有 mutation API（mark_left / R1 求值 / R2 处理 / status 转移）进入拒绝模式 + 日志告警；只读 API 正常工作"
+    created: 2026-05-17
+    status: active
+
+  - id: TR-resident-profile-023
+    system: resident-profile
+    gdd: design/gdd/resident-profile.md
+    requirement: "reload_resources() dev-only：只重读静态 ResidentRegistry + Postman + RelationMatrix，不重置 runtime per_resident_state（save-load Rule 8.4 跨锁）；reset_to_initial() new-game 清空 runtime"
+    created: 2026-05-17
+    status: active
+
+  - id: TR-resident-profile-024
+    system: resident-profile
+    gdd: design/gdd/resident-profile.md
+    requirement: "Aliases 解析 5-step：real-id Dictionary lookup 优先 → alias scan → PlaceholderResident fallback；与 letter-data § 5c step 1+2+3 同款算法"
+    created: 2026-05-17
+    status: active
+
+  - id: TR-resident-profile-025
+    system: resident-profile
+    gdd: design/gdd/resident-profile.md
+    requirement: "MIN_SUPPORTED_VERSION + CURRENT_VERSION 双锚点 schema 协议（CURRENT=1, MIN_SUPPORTED=1）；越界拒绝加载，由 save-load Rule 5 layered recovery 路由"
+    created: 2026-05-17
+    status: active

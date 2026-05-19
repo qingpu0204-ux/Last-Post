@@ -1,0 +1,38 @@
+; Engine configuration file.
+; Generated 2026-05-19 — Godot 4.6 minimal skeleton for VS bootstrap.
+; Per active.md: created during Pre-Production gate convergence (TD-PHASE-GATE P0).
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
+
+config_version=5
+
+[application]
+
+config/name="末班邮差 (Last Post)"
+config/description="2D 像素叙事走路游戏 — 末日前夜挨家送信"
+config/version="0.0.1-vs-bootstrap"
+config/features=PackedStringArray("4.6", "Forward Plus", "GL Compatibility")
+run/main_scene=""
+
+[display]
+
+window/size/viewport_width=1920
+window/size/viewport_height=1080
+window/stretch/mode="canvas_items"
+window/stretch/aspect="keep"
+
+[rendering]
+
+renderer/rendering_method="forward_plus"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/canvas_textures/default_texture_filter=0
+
+[gdunit4]
+
+settings/common/update_notification_enabled=false
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/gdUnit4/plugin.cfg")

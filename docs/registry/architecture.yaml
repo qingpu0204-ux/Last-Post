@@ -1,0 +1,1838 @@
+# Architecture Decision Registry
+#
+# PURPOSE: Single source of truth for key architectural stances that all ADRs
+# must agree on. Skills check this before writing new ADRs to detect conflicts
+# at authoring time — before stories are created against contradictory decisions.
+#
+# RULES:
+#   - Register a stance when it constrains how OTHER systems must be built.
+#     An internal implementation detail that affects only one ADR does not need
+#     to be registered.
+#   - Never delete entries — set status: superseded_by: ADR-NNNN instead.
+#   - When a stance changes: update the entry, set revised: to today's date,
+#     add a comment with the old value, and run /architecture-review to check
+#     what ADRs are now invalidated.
+#   - adr: is the authoritative source. All other ADRs that depend on this
+#     stance list themselves in referenced_by.
+#
+# WRITTEN BY: /architecture-decision (Phase 5 — after ADR is approved)
+# READ BY:    /architecture-decision (Step 2 — before authoring begins)
+#             /architecture-review (Phase 4 — cross-ADR conflict baseline)
+#             /create-stories (to embed architectural constraints in stories)
+#             /dev-story (to check implementation against accepted stances)
+#
+# SEARCH PATTERNS (for skills using Grep):
+#   All state owners:       Grep pattern="^  - state:" path="docs/registry/architecture.yaml"
+#   Who owns player_health: Grep pattern="state: player_health"
+#   All signal contracts:   Grep pattern="pattern: signal"
+#   Budget for combat:      Grep pattern="system: combat"
+#   All forbidden patterns: Grep pattern="^  - pattern:" (forbidden_patterns section)
+#   Superseded entries:     Grep pattern="status: superseded"
+
+version: 7
+last_updated: "2026-05-18"  # ADR-0014 2D Warm Glow Implementation 落地：+1 state_ownership (glow_intensity_multiplier) + 1 interface (lighting_priority_listener_subscriptions) + 1 api_decision (2d_warm_glow_implementation) + 2 forbidden_patterns (pointlight2d_unique_texture / worldenvironment_glow_for_2d)
+
+# ─── STATE OWNERSHIP ─────────────────────────────────────────────────────────
+# Who is the authoritative owner of each piece of shared game state.
+# Conflicts: two ADRs claiming to own the same state = data race / authority bug.
+#
+# Register state when it is READ or WRITTEN by more than one system.
+# Internal-only state (never accessed by another system) does not need to be registered.
+#
+# Required fields: state, owner_system, adr, interface, referenced_by[], added
+# interface: how other systems access this state (read-only property, method call,
+#   signal, shared resource, etc.) — this is the contract other ADRs depend on.
+
+state_ownership:
+  - state: day_state
+    status: active
+    owner_system: DayManager (autoload index=0, ADR-0002 D-1)
+    adr: docs/architecture/adr-0006-state-ownership-charter.md
+    fields:
+      - "_current_day: int (1..autumn_total_days)"
+      - "_in_game_seconds: int (0..86400)"
+      - "_current_phase: DayPhase enum (morning/forenoon/.../late_night)"
+      - "_current_season: Season enum (autumn MVP；residual carve-out)"
+      - "_is_residual: bool (Season.residual 标志，post-ending)"
+    interface: |
+      Read-only public API（D-2 charter）:
+        DayManager.current_day -> int (getter only)
+        DayManager.current_phase -> DayPhase (getter only)
+        DayManager.current_season -> Season (getter only)
+        DayManager.in_game_seconds -> int (getter only)
+        DayManager.is_residual -> bool (getter only)
+      Mutator (行为命令式 D-2 + residual 守门 D-5):
+        DayManager.advance_day() -> void
+        DayManager.advance_phase() -> void
+        # 不暴露 set_day / set_phase / set_season — D-2 锁
+      Deserialize (D-3 唯一外部写路径):
+        DayManager.deserialize(data: TimeCalendarSaveData) -> Dictionary
+        DayManager.reset_to_initial() -> void
+    write_access: dayManager-only            # 仅 DayManager 自身写；deserialize / reset_to_initial 仅 SaveSystem 调用
+    residual_write_deny: true                # D-5 charter — residual 子态拒绝所有 mutator
+    referenced_by:
+      - docs/architecture/adr-0006-state-ownership-charter.md
+      - docs/architecture/adr-0001-save-load-end-to-end-budget.md   # day_ended 帧序契约
+      - docs/architecture/adr-0003-priority-listener-bus.md         # bus host #1
+      - docs/architecture/adr-0005-atomic-write-backup-quarantine.md # D-7 启动 4 步自检读 is_residual
+      - docs/architecture/adr-0010-state-machine-charter.md         # D-4 DayLifecycle + Season + is_residual tri-state charter；D-5 跨 SM 帧序契约
+      - docs/architecture/adr-0012-time-calendar-charter.md         # D-1..D-7 charter — _process / freeze_time / get_in_game_seconds_int / reset_to_day_one / _post_day_ended hook
+      - design/gdd/time-calendar.md                                  # canonical owner Rule 7 + L63 + L616
+      - design/gdd/save-load.md                                     # Rule 9 + Rule 9.2 residual 守门
+      - design/gdd/letter-data-system.md                            # Rule 8 read DayManager state
+      - design/gdd/resident-profile.md                              # Section A read DayManager state
+    added: 2026-05-17
+    revised: ""
+
+  - state: scene_state
+    status: active
+    owner_system: SceneManager (autoload index=1, ADR-0002 D-1)
+    adr: docs/architecture/adr-0006-state-ownership-charter.md
+    fields:
+      - "_current_location_id: LocationID enum"
+      - "_residual_overlay_active: bool"
+      - "_walking_scene_snapshot: WalkingSceneSnapshot (autoload 持有，不进 SaveData root)"
+    interface: |
+      Read-only public API:
+        SceneManager.current_location_id -> LocationID (getter only)
+        SceneManager.residual_overlay_active -> bool (getter only)
+        SceneManager.is_in_dialogue() -> bool (公开 query, ADR-0009 D-4)
+      Mutator (行为命令式 + residual 守门):
+        SceneManager.transition_to(location_id) -> void
+        SceneManager.activate_residual_overlay() -> void
+        SceneManager.exit_dialogue(completed: bool) -> void   # ADR-0009 D-3: return location 由 recipient.home_location 推导
+      Deserialize:
+        SceneManager.deserialize(data: SceneManagerSaveData) -> Dictionary   # v2 schema per ADR-0009 D-1
+        SceneManager.reset_to_initial() -> void
+    write_access: sceneManager-only
+    residual_write_deny: true                # residual 子态仅允许 fade in/out，不切 location
+    referenced_by:
+      - docs/architecture/adr-0006-state-ownership-charter.md
+      - docs/architecture/adr-0003-priority-listener-bus.md         # bus host #2
+      - docs/architecture/adr-0009-dialogue-resume-carve-out.md     # D-1 v2 schema + D-3 exit_dialogue + D-4 is_in_dialogue
+      - docs/architecture/adr-0010-state-machine-charter.md         # D-3 5 态 + 6 转移 + 重入保护 + transition_failed fallback charter
+      - design/gdd/scene-management.md                              # canonical owner Rule 4 + Rule 7 + L243
+      - design/gdd/save-load.md                                     # Rule 9 residual mode
+    added: 2026-05-17
+    revised: ""
+
+  - state: letter_runtime_state
+    status: active
+    owner_system: LetterDataSystem (autoload index=2, ADR-0002 D-1)
+    adr: docs/architecture/adr-0006-state-ownership-charter.md
+    fields:
+      - "_letter_states: Dictionary[StringName, LetterRuntimeState] — 每条 entry 含 5-tuple"
+      - "  • state: LetterState enum (PENDING / DELIVERED / READ / ARCHIVED / EXPIRED)"
+      - "  • delivered_on_day: int"
+      - "  • delivered_at_timestamp: int (in_game_seconds)"
+      - "  • read_by_player: bool"
+      - "  • dialogue_completed: bool"
+    interface: |
+      Read-only public API:
+        LetterDataSystem.get_letter_state(id: StringName) -> LetterState
+        LetterDataSystem.get_delivered_log() -> Array[LetterRuntimeState] (deep copy)
+        LetterDataSystem.is_delivered(id: StringName) -> bool
+        LetterDataSystem.get_all_letter_states_copy() -> Dictionary (deep copy, dev tool only)
+      Mutator (行为命令式 + residual 守门 letter-data §L650):
+        LetterDataSystem.letter_delivered(id: StringName) -> void
+        LetterDataSystem.letter_read(id: StringName) -> void
+        LetterDataSystem.dialogue_completed(id: StringName) -> void
+        # 不暴露 set_letter_state(id, state) — D-2 + L650 锁
+      Deserialize:
+        LetterDataSystem.deserialize(data: LetterDataSaveData) -> Dictionary{orphan_count}
+        LetterDataSystem.reset_to_initial() -> void
+    write_access: letterDataSystem-only
+    residual_write_deny: true                # letter-data §L650 charter 起源之一，project-wide 推广
+    alias_resolution: "ADR-0004 D-3 5-step alias resolution applied during deserialize"
+    referenced_by:
+      - docs/architecture/adr-0006-state-ownership-charter.md
+      - docs/architecture/adr-0004-save-schema-version-alias.md     # D-3 5 步 alias source
+      - docs/architecture/adr-0010-state-machine-charter.md         # D-1 9 态 + 18 转移 charter；D-2 DialogueScene.scene_finished 唯一触发器
+      - design/gdd/letter-data-system.md                            # canonical owner §5c + §L650
+      - design/gdd/save-load.md                                     # Rule 9 residual + orphan_count 协议
+      - design/gdd/resident-profile.md                              # 读 letter state 计算 reachability
+    added: 2026-05-17
+    revised: ""
+
+  - state: resident_runtime_state
+    status: active
+    owner_system: ResidentProfile (autoload index=3, ADR-0002 D-1)
+    adr: docs/architecture/adr-0006-state-ownership-charter.md
+    fields:
+      - "_resident_data: Dictionary[StringName, ResidentRuntimeState] — 每条 entry 含:"
+      - "  • status: ResidentStatus enum (PRESENT / LEFT / UNREACHABLE / DEFAULT)"
+      - "  • met: bool"
+      - "  • traits_unlocked: Array[StringName]"
+      - "  • relations: Dictionary (per-target relation tracking)"
+      - "_alias_resolution_cache: Dictionary (R4 5-step alias map, ADR-0004 D-3)"
+    interface: |
+      Read-only public API:
+        ResidentProfile.get_profile(id: StringName) -> Variant (PlaceholderResident on miss, R4 step 4)
+        ResidentProfile.get_relation(source_id, target_id) -> RelationEntry
+        ResidentProfile.get_family_relations(id) -> Array[RelationEntry]
+        ResidentProfile.get_postman() -> StringName (公开特殊 query)
+      Mutator (行为命令式 + residual 守门 resident-profile §L674):
+        ResidentProfile.mark_left(id: StringName) -> void
+        ResidentProfile.mark_met(id: StringName) -> void
+        ResidentProfile.unlock_trait(id: StringName, trait_id: StringName) -> void
+      Deserialize:
+        ResidentProfile.deserialize(data: ResidentProfileSaveData) -> Dictionary{orphan_count}
+        ResidentProfile.reset_to_initial() -> void
+    write_access: residentProfile-only
+    residual_write_deny: true                # resident-profile §L674 charter 起源之一
+    alias_resolution: "ADR-0004 D-3 5-step alias resolution applied during deserialize (与 letter-data 同形)"
+    referenced_by:
+      - docs/architecture/adr-0006-state-ownership-charter.md
+      - docs/architecture/adr-0004-save-schema-version-alias.md     # D-3 5 步 alias source
+      - design/gdd/resident-profile.md                              # canonical owner R4 + §L674
+      - design/gdd/letter-data-system.md                            # 读 resident status 计算 reachability
+    added: 2026-05-17
+    revised: ""
+
+  - state: save_system_state
+    status: active
+    owner_system: SaveSystem (autoload index=4, ADR-0002 D-1)
+    adr: docs/architecture/adr-0006-state-ownership-charter.md
+    fields:
+      - "_state: SaveSystemState enum (BOOT / IDLE_NO_SAVE / IDLE_VALID / IDLE_RESIDUAL / SAVING / LOADING / AWAITING_PLAYER_CHOICE) — 7 态"
+      - "_async_in_flight: bool (ADR-0001 R-1 单实例守门)"
+      - "_last_save_result: SaveResult enum"
+      - "_current_save_uuid: String (单档生命周期 UUID)"
+      - "_has_valid_save_cached: bool (启动期 4 步自检 step 4 缓存)"
+    interface: |
+      Read-only public API:
+        SaveSystem.has_valid_save() -> bool (cache 同步查询)
+        SaveSystem.get_last_save_result() -> SaveResult
+        SaveSystem.get_state() -> SaveSystemState (debug)
+      Mutator (行为命令式):
+        SaveSystem.save_now() -> SaveResult                  # day_ended LOWEST=999 listener 内调
+        SaveSystem.load_latest() -> LoadResult                # 主菜单调
+        SaveSystem.quarantine_current_save(reason) -> String # 6 reasons 唯一入口 (ADR-0005 D-4)
+        SaveSystem.handle_new_game_confirmed() -> void       # 二次确认后调 reset_to_initial 全 owner
+      Signals (异步结果送达):
+        SaveSystem.save_completed(result: SaveResult)
+        SaveSystem.load_completed(result: LoadResult)
+    write_access: saveSystem-only            # SaveSystem 是唯一 deserialize / reset_to_initial 调用方（D-3 锁）
+    residual_write_deny: true                # save-load Rule 9.2: residual 下 save_now() 返 FAIL_VALIDATION
+    referenced_by:
+      - docs/architecture/adr-0006-state-ownership-charter.md
+      - docs/architecture/adr-0001-save-load-end-to-end-budget.md   # R-1 单实例守门
+      - docs/architecture/adr-0005-atomic-write-backup-quarantine.md # D-1 ~ D-7 全部
+      - design/gdd/save-load.md                                     # canonical owner Rule 9 + Rule 8.3
+    added: 2026-05-17
+    revised: ""
+
+  - state: ui_focus_mode
+    status: active
+    owner_system: InputAbstraction (F8 — Node autoload, ADR-0013 D-1)
+    adr: docs/architecture/adr-0013-ui-architecture-accessibility.md
+    interface: "InputAbstraction.current_focus_mode() (read-only FocusMode enum: POINTER | KEYBOARD_GAMEPAD); FocusMode changes emitted via focus_mode_changed signal"
+    write_access: InputAbstraction-only
+    referenced_by:
+      - docs/architecture/adr-0013-ui-architecture-accessibility.md
+    added: 2026-05-18
+    revised: ""
+
+  - state: glow_intensity_multiplier
+    status: active
+    owner_system: LightingSystem (P4 — Presentation, ADR-0014 D-3)
+    adr: docs/architecture/adr-0014-2d-warm-glow.md
+    interface: "LightingSystem.set_glow_multiplier(value: float) / get_glow_multiplier() -> float; 范围 [0.1, 1.0]; clamp 强制最小 10%（art-bible 铁律保护）"
+    write_access: LightingSystem-only via Settings UI HSlider
+    persistence: "user://settings.cfg [accessibility] glow_intensity (0-100 float); NOT in SaveData (ADR-0008 visual carve-out)"
+    referenced_by:
+      - docs/architecture/adr-0014-2d-warm-glow.md
+      - design/accessibility-requirements.md  # Visual §reduced motion
+    added: 2026-05-18
+    revised: ""
+
+# Example:
+#
+# state_ownership:
+#   - state: player_health
+#     status: active           # active | superseded_by: ADR-NNNN
+#     owner_system: health-system
+#     adr: docs/architecture/adr-0001-health-system.md
+#     interface: "HealthComponent.current_health (read-only float, range 0–max_health)"
+#     write_access: health-system-only   # only owner can write; others read
+#     referenced_by:
+#       - docs/architecture/adr-0001-health-system.md
+#       - docs/architecture/adr-0003-combat-system.md   # reads to apply damage
+#       - docs/architecture/adr-0007-ui-system.md       # reads to display HUD
+#     added: 2026-03-26
+#     revised: ""
+
+
+# ─── INTERFACE CONTRACTS ──────────────────────────────────────────────────────
+# How systems are required to communicate with each other.
+# Conflicts: one ADR expects signal, another expects direct call = integration bug.
+#
+# Register a contract when the communication pattern between two systems is
+# explicitly decided in an ADR and other systems must follow the same pattern.
+#
+# pattern options: signal | direct_call | event_bus | shared_resource | rpc | none
+
+interfaces:
+  - contract: priority_listener_bus
+    status: active
+    pattern: event_bus           # user-level priority dispatch + opt-in white-list
+    producer: DayManager + SceneManager (双 host autoload，API 镜像)
+    consumers:
+      - LetterDataSystem        # HIGHEST=0 on day_started / day_ended / season_ended (TR-letter-data-012)
+      - ResidentProfile         # NORMAL=100 on day_started / day_ended / season_ended (TR-resident-profile-020)
+      - SaveSystem              # LOWEST=999 on day_ended (TR-save-load-005)
+      - Lighting                # NORMAL=100 opt-in on hour_tick (24-step LUT)，NORMAL=100 on location_loaded
+      - Audio                   # NORMAL=100 on location_loaded（ambient bank 切换）
+      - PathEvents              # HIGHEST=0 on location_loaded（当日激活）
+      - Trigger                 # HIGHEST=0 on location_loaded（居民门 enable/disable）
+      - InnerMonologue          # NORMAL=100 on day_ended
+    adr: docs/architecture/adr-0003-priority-listener-bus.md
+    api_signature: |
+      register_priority_listener(signal_name: StringName, callable: Callable, priority: int = ListenerPriority.NORMAL) -> int
+      unregister_priority_listener(handle: int) -> void
+      enum ListenerPriority { HIGHEST = 0, NORMAL = 100, LOWEST = 999 }
+    priority_palette_locked: true   # 任何扩容（新增优先级值）需新 ADR
+    opt_in_signals:
+      - hour_tick                # plain .connect() 无效；只对显式 register 的下游分发（time-calendar D4 锁）
+    post_emit_hooks:
+      - day_ended → DayManager._post_day_ended(day)   # is_residual 切换（save-load Rule 9.5 / time-calendar TR-021）
+    isolation: "Callable.is_valid() guard + engine-level error swallow (BLOCKING test_priority_bus_isolation.gd 验证假设)"
+    same_priority_order: undefined  # 严格顺序需调用方 ADR 显式分配独立 priority 值
+    referenced_by:
+      - docs/architecture/adr-0003-priority-listener-bus.md
+      - design/gdd/time-calendar.md          # canonical owner Rule 8
+      - design/gdd/save-load.md              # Rule 3.2 + Rule 9.5
+      - design/gdd/scene-management.md       # Section 7（SceneManager 镜像声明）
+      - design/gdd/letter-data-system.md     # Rule 8（HIGHEST=0 注册契约）
+      - design/gdd/resident-profile.md       # Section A（NORMAL=100 订阅声明）
+    added: 2026-05-17
+    revised: ""
+
+  - contract: save_data_root_schema_charter
+    status: active
+    pattern: shared_resource          # typed Resource root container with @export sub-Resource slots
+    producer: SaveSystem (autoload — 唯一 SaveData root 持有者 + 序列化协调方)
+    consumers:
+      - LetterDataSystem        # letter_data slot (Foundation tier，per ADR-0001 D-1)
+      - DayManager              # time_calendar slot (Foundation tier)
+      - SceneManager            # scene_manager slot (Foundation tier)
+      - ResidentProfile         # resident_profile slot 待加（Feature tier，per ADR-0001 D-1）
+      - <future-stateful-systems>  # weather / inner-monologue / journal-book / keepsake — 必须满足 ADR-0004 D-6 接入门槛 10 项
+    adr: docs/architecture/adr-0004-save-schema-version-alias.md
+    api_signature: |
+      class_name SaveData extends Resource
+      const MIN_SUPPORTED_VERSION: int = 1
+      const CURRENT_VERSION: int = 1
+      @export var version: int = CURRENT_VERSION
+      @export var schema_fingerprint: String = ""
+      @export var saved_at_iso: String = ""
+      # STATIC_SLOTS（永远 append，永不重排，永不静默删除）
+      @export var letter_data: LetterDataSaveData
+      @export var time_calendar: TimeCalendarSaveData
+      @export var scene_manager: SceneManagerSaveData
+    static_slots_locked: ["letter_data", "time_calendar", "scene_manager"]
+    slot_naming_rule: "<system_slug_snake_case> — rename = schema-break = root CURRENT_VERSION 推 +1 + migrator"
+    slot_addition_rule: "永远 append 在尾部；STATIC_SLOTS 常量必须与 root @export 字段集合 1:1 一致（godot-specialist code review 卡）"
+    slot_deletion_rule: "禁止直接删除字段；老系统下线必须先保留 @export 字段 + deserialize 忽略，第二次 CURRENT_VERSION 推进时显式删除（两阶段提交）"
+    onboarding_checklist: "新系统接入须满足 ADR-0004 D-6 全部 10 项 BLOCKING 门槛（GDD Approved + sub-Resource class + 双常量 + version @export + tier 申报 + STATIC_SLOTS 同步 + systems-index tier 标记 + alias 解析（若有 id）+ perf test）"
+    referenced_by:
+      - docs/architecture/adr-0004-save-schema-version-alias.md
+      - design/gdd/save-load.md              # Rule 2 SaveData Root + Rule 6 Migrator
+      - design/gdd/letter-data-system.md     # § Save / Load Serialization
+      - design/gdd/time-calendar.md          # Rule 7 D6
+      - design/gdd/scene-management.md       # Rule 7 D6
+      - design/gdd/resident-profile.md       # Section H（Phase 4 续写引用 D-6 接入门槛）
+    added: 2026-05-17
+    revised: ""
+
+  - contract: dual_anchor_version_protocol
+    status: active
+    pattern: shared_resource          # 每个 typed sub-Resource class 必须声明双常量
+    producer: ADR-0004 D-2（charter）
+    consumers:
+      - SaveData (root)
+      - LetterDataSaveData
+      - TimeCalendarSaveData
+      - SceneManagerSaveData
+      - ResidentProfileSaveData (待加)
+      - <future-sub-resources>
+    adr: docs/architecture/adr-0004-save-schema-version-alias.md
+    api_signature: |
+      const MIN_SUPPORTED_VERSION: int = <int>   # 永远只升不降；升 = 新 ADR + 团队签字
+      const CURRENT_VERSION: int = <int>         # 每次 schema-break 推 +1
+      @export var version: int = CURRENT_VERSION
+    version_branch_table:
+      - "loaded.version > CURRENT_VERSION  → 拒绝加载 + PENDING_PLAYER_CHOICE modal（version too new）"
+      - "loaded.version < MIN_SUPPORTED_VERSION → 拒绝加载 + PENDING_PLAYER_CHOICE modal（version too old）"
+      - "MIN ≤ loaded.version < CURRENT     → 链式 migrator 推升到 CURRENT（D-4 idempotent + immutable 协议）"
+      - "loaded.version == CURRENT_VERSION  → 直接 deserialize + schema_fingerprint 软校验（D-5）"
+    independence_rule: "root SaveData 与每个 sub-Resource 各自独立递推 MIN/CURRENT；sub-Resource schema-break 不强制推 root"
+    root_min_current_trigger: "STATIC_SLOTS 集合改变 / fingerprint 算法变 / migrator 链协议变 时推 root"
+    referenced_by:
+      - docs/architecture/adr-0004-save-schema-version-alias.md
+      - design/gdd/save-load.md              # Rule 2.2
+      - design/gdd/letter-data-system.md
+      - design/gdd/time-calendar.md          # Rule 7
+      - design/gdd/scene-management.md       # Rule 7
+    added: 2026-05-17
+    revised: ""
+
+  - contract: save_persistence_charter
+    status: active
+    pattern: shared_resource          # 工程兜底层 charter — atomic write + backup + recovery + quarantine
+    producer: SaveSystem (autoload — 唯一持久化协调方)
+    consumers:
+      - <any-caller-of-save-system-public-api>  # save_now / load_latest / quarantine_current_save / has_valid_save / handle_new_game_confirmed
+    adr: docs/architecture/adr-0005-atomic-write-backup-quarantine.md
+    six_anchors:
+      - "D-1: Atomic Write 5-Step Protocol — Step 1 serialize → Step 2 build root → Step 3 ResourceSaver.save .tmp → Step 4 backup rotate → Step 5 atomic rename + Rule 4.3 失败矩阵 7 行"
+      - "D-2: N=3 Rolling Backup — BACKUP_COUNT=3 (H.4 锁) + 公式 F4 倒序滚动 + I/O metadata-only ≤ 1 ms"
+      - "D-3: Layered Recovery — 4 类损坏 (FORMAT_CORRUPT 单一归类 / VERSION_INCOMPATIBLE / ORPHAN_OVERFLOW / ALL_BACKUPS_CORRUPT) + LoadResult enum 7 值 + Rule 6.5 文案契约对应"
+      - "D-4: Quarantine Rename-Not-Copy — 6 QuarantineReason 全部走 quarantine_current_save(reason) + 永久保留 (retention_days=-1) + AC-6.7/6.8 grep 卡"
+      - "D-5: Rename Retry — 50ms SceneTree.create_timer.timeout deferred retry 1 次 (不堵主线程，不破 ADR-0001 5.0 ms 预算)"
+      - "D-6: Steam Cloud Pre-commitment — main.res only 同步 (backup_*.res / quarantine/ / .tmp / dev_dump.tres 全部 ❌)；未来 Cloud ADR 必须先引用本 ADR D-6 baseline"
+    invariant: "任何时刻 user://save/main.res 要么不存在、要么是某一个完整成功的存档；从不出现半档 main.res（save-load Rule 4 不变量 + ADR-0005 D-1 Step 5 OS 原子保证）"
+    startup_self_check_4_steps: "D-7 锁 (1) 目录就位 (2) 扫 .tmp 残留删除 (3) 扫超额 backup 自愈 (4) has_valid_save() 探测；4 步顺序硬契约，autoload _ready ≤ 100 ms"
+    referenced_by:
+      - docs/architecture/adr-0005-atomic-write-backup-quarantine.md
+      - design/gdd/save-load.md              # Rule 1 / Rule 4 / Rule 5 / Rule 6 / Rule 6.5 / Q-CLOUD-1
+    added: 2026-05-17
+    revised: ""
+
+  - contract: autoload_load_order_charter
+    status: active
+    pattern: shared_resource          # project.godot [autoload] section 顺序硬契约
+    producer: project.godot [autoload] section + ADR-0002（charter；2026-05-18 amendment +InputAbstraction）
+    consumers:
+      - DayManager (index=0)
+      - SceneManager (index=1)
+      - LetterDataSystem (index=2)
+      - ResidentProfile (index=3)
+      - SaveSystem (index=4)
+      - InputAbstraction (index=5)
+      - GameFlow (index=6)
+    adr: docs/architecture/adr-0002-autoload-load-order.md
+    autoload_list_locked:
+      - "DayManager — Foundation tier, priority bus host #1, src/core/day_manager.gd"
+      - "SceneManager — Foundation tier, priority bus host #2 + fade/ESC/loading CanvasLayer 子节点, src/core/scene_manager.gd"
+      - "LetterDataSystem — Foundation tier, ADR-0004 D-3 5 步 alias, src/gameplay/letter_data_system.gd"
+      - "ResidentProfile — Feature tier, ADR-0004 D-3 5 步 alias, src/gameplay/resident_profile.gd"
+      - "SaveSystem — 工程层, ADR-0005 D-7 启动 4 步自检, src/core/save_system.gd"
+      - "InputAbstraction — 工程层 (UI 前置), Node autoload (extends Node + _input() 虚方法), FocusMode enum + focus_mode_changed signal, ADR-0013 D-1, src/core/input_abstraction.gd"
+      - "GameFlow — 工程层, 主菜单/boot sequence, src/core/game_flow.gd"
+    ordering_constraints:
+      - "DayManager 必须 index = 0（time-calendar D5 + ADR-0002 D-2 锁）"
+      - "SceneManager 必须在 DayManager 之后（scene-management Rule 4 锁）"
+      - "LetterDataSystem / ResidentProfile 必须先于 SaveSystem（save-load Rule 1 + ADR-0005 D-7 锁）"
+      - "InputAbstraction 必须 index = 5（在 SaveSystem 之后、GameFlow 之前；ADR-0013 D-1 + ADR-0002 D-2 (5) 锁；2026-05-18 amendment）"
+      - "GameFlow 必须 index = 6（save-load Rule 1 隐式 last + ADR-0002 D-2 显式锁；2026-05-18 amendment 由 5 → 6）"
+      - "autoload 数量恰为 7；新增需走新 ADR（ADR-0002 D-1 唯一性硬契约 + ADR-0002 D-6 接入流程 7 项门槛；2026-05-18 amendment 由 6 → 7）"
+    d5_pivot_clarification:
+      - "autoload 加载顺序 → 控制 _ready() 调用顺序（本 contract）"
+      - "priority listener API → 控制 emit 时回调顺序（ADR-0003 priority_listener_bus contract）"
+      - "plain Godot signal `.connect()` 触发顺序 → 注册顺序（不可控；本项目 forbidden_patterns 已禁用 plain `.connect()` 在 priority 化 signal 上）"
+    canvas_layer_subnode_rule: "_fade_layer (layer=100) / _esc_menu (layer=200) / _loading_indicator (layer=150) 是 SceneManager 的子节点（在 SceneManager._ready() 内 add_child），不独立列 autoload — scene-management Rule 7 锁"
+    boot_timeline_budget: "总链路 ≤ 125 ms（autoload 全部就位；2026-05-18 amendment 含 InputAbstraction ≤ 5 ms）；玩家 launcher → 主菜单显示 ≤ 200 ms（含 splash + 1 frame render）；SaveSystem._ready() 启动 4 步自检 ≤ 50 ms（ADR-0005 D-7 锁）"
+    ci_lint: "tests/unit/setup/test_autoload_order.gd（GUT）启动期断言 7 项硬契约（含 test_input_abstraction_before_game_flow）；tests/unit/setup/test_autoload_ready_order.gd 断言 7 项 _ready_timestamp 单调升序；ADR-0002 D-5 锁"
+    referenced_by:
+      - docs/architecture/adr-0002-autoload-load-order.md
+      - docs/architecture/adr-0003-priority-listener-bus.md  # 双 host 拓扑前置
+      - docs/architecture/adr-0005-atomic-write-backup-quarantine.md  # D-7 启动自检前置
+      - docs/architecture/adr-0013-ui-architecture-accessibility.md  # D-1 InputAbstraction 锁定为 Node autoload (2026-05-18 amendment)
+      - design/gdd/save-load.md              # Rule 1 / Edge G.3
+      - design/gdd/time-calendar.md          # Rule 8 D5
+      - design/gdd/scene-management.md       # Rule 4 + Rule 7 CanvasLayer 子节点
+      - design/gdd/letter-data-system.md     # Rule 8 register 路径
+      - design/gdd/resident-profile.md       # Section A NORMAL=100 listener
+    added: 2026-05-17
+    revised: ""
+
+  - contract: state_ownership_charter
+    status: active
+    pattern: shared_resource          # state 拥有权 charter 总指针 — D-1 ~ D-6 6 锚点合集
+    producer: ADR-0006（charter）
+    consumers:
+      - <all-systems-reading-or-writing-cross-system-state>
+    adr: docs/architecture/adr-0006-state-ownership-charter.md
+    six_anchors:
+      - "D-1 State Ownership Matrix — 5 owner × N state 完整清单（详见 state_ownership: 5 entry）"
+      - "D-2 Read-Only Public API Contract — _ prefix internal + getter-only property + 行为命令式 mutator + 禁止 setter"
+      - "D-3 Single Writer Path Through SaveSystem.deserialize() — 唯一外部写路径 = SaveSystem.load_latest / handle_new_game_confirmed → owner.deserialize / reset_to_initial"
+      - "D-4 Cross-System State Access Pattern — 4 种允许（直读 property / 公开 method query / register_priority_listener / deep copy 批量）+ 4 种禁止（polling / 缓存副本 / plain .connect / 反射读）"
+      - "D-5 Residual Subset Write-Deny — project-wide charter，所有 owner 在 Season.residual 下 mutator 拒绝 + log；read-only API 正常工作"
+      - "D-6 Dev Console Exemption — debug_force_state / debug_inject_fail 类调试 API 豁免 D-2 ~ D-5 但 release build 严格不进入（OS.is_debug_build() 守门 + export preset 排除）"
+    pillar_5_alignment: "Pillar 5 「家会记住」工程对应 = state 身份是唯一的；任何多点写入 = 身份取消 → 玩家看到「角色明明走了又出现」「日历跳了」的破坏体验"
+    referenced_by:
+      - docs/architecture/adr-0006-state-ownership-charter.md
+      - docs/architecture/adr-0002-autoload-load-order.md           # autoload 列表锁 owner identity
+      - docs/architecture/adr-0003-priority-listener-bus.md         # priority listener 是 D-4 mode 3 通知路径
+      - docs/architecture/adr-0004-save-schema-version-alias.md     # D-3 deserialize 复用 ADR-0004 双锚 version + 5 步 alias
+      - docs/architecture/adr-0005-atomic-write-backup-quarantine.md # D-3 deserialize 调用方 = SaveSystem
+      - design/gdd/time-calendar.md          # canonical L63 / L616 + Season.residual
+      - design/gdd/scene-management.md       # canonical Rule 4 / Rule 7 / L243
+      - design/gdd/letter-data-system.md     # canonical §5c / §L650 charter 起源
+      - design/gdd/resident-profile.md       # canonical R4 / §L674 charter 起源
+      - design/gdd/save-load.md              # canonical Rule 9 / Rule 8.3 / Rule 9.2
+    added: 2026-05-17
+    revised: ""
+
+  - contract: lint_rules_yaml_registry
+    status: active
+    pattern: yaml-config
+    producer: ADR-0007 D-2
+    consumers:
+      - <all-resource-classes-with-validate-method>
+      - tools/ci/lint_runner.gd
+      - tools/editor_plugins/lint_dashboard/
+      - <all-gdd-files-with-lint-rules>     # 反向索引锚点
+    adr: docs/architecture/adr-0007-editor-validation-ci-lint.md
+    file_path: tools/ci/lint_rules.yaml
+    schema: |
+      每条规则 entry 必填字段:
+        rule_id: R-LINT-{EDITOR|CI|UNIT|DET}-NNN  全局唯一
+        description: str
+        severity: BLOCKING | WARNING
+        tier: editor | ci | both
+        ci_runner: NA | gd-script | gh-grep | gut-reflection   # tier=ci|both 必填
+        gdd_anchor: { file: design/gdd/<x>.md, rule_ref: str }
+        adr_anchor: ADR-NNNN D-X | NA
+        enforcement_path: <script.gd>::<symbol>
+        not_buildable: bool                                    # 仅 BLOCKING 可设
+        player_visible_failure: str                            # severity 判定依据
+        added: YYYY-MM-DD
+    severity_model:
+      BLOCKING: "(a) 玩家可见后果；(b) 锁 ADR 工程契约；(c) 确定性破坏 → not_buildable=true + CI exit≠0"
+      WARNING:  "(a) 写作纪律提醒，需 ack；(b) 风格类 → CI 输出但不 fail，需 [lint-ack: R-LINT-XXX] commit msg"
+    self_check_rules:
+      - "rule_id 全局唯一"
+      - "gdd_anchor.file 必须存在于 design/gdd/"
+      - "tier=editor 时 enforcement_path 必须指向 .gd 文件，且文件含 @tool 注解 + func validate()（meta-lint R-LINT-CI-META-001/002）"
+      - "tier=ci|both 时 ci_runner ∈ {gd-script, gh-grep, gut-reflection}"
+      - "任一 ADR Superseded 时引用它的规则自动 fail-build 直到改 adr_anchor"
+    referenced_by:
+      - docs/architecture/adr-0007-editor-validation-ci-lint.md
+      - design/gdd/letter-data-system.md      # L114 + L213 + L428 + L564-565 lint 锚点
+      - design/gdd/resident-profile.md        # L213 14 lint L1-L14 + L604-607
+      - design/gdd/save-load.md               # L1283 L1480 L1557 L1584 L1707 L1718 L1726
+      - design/gdd/time-calendar.md           # L795 autoload 顺序 lint
+      - design/gdd/scene-management.md        # L310 L402 autoload lint
+    added: 2026-05-17
+    revised: ""
+
+  - contract: residual_signal_freeze_protocol
+    status: active
+    pattern: signal_emit_guard          # producer 内部所有 emit_signal 前置 if-return guard
+    producer: DayManager (autoload index=0)
+    consumers:
+      - "letter-data: hour_tick / day_started / day_ended / phase_changed listeners — residual 期不收任何 day_tick 派生事件"
+      - "resident-profile: day_started / season_ended listeners — residual 期不扫 scheduled_leaves / 不归档"
+      - "save-system: day_ended LOWEST listener — residual 期不触发 daily snapshot"
+      - "scene-management: phase_changed listener — residual 期不切 location"
+      - "ui / hud: phase_changed / late_night signals — residual 期不更新 phase 显示"
+    adr: docs/architecture/adr-0008-determinism-charter.md
+    signal_signatures: |
+      Frozen during is_residual=true (DayManager 不发射):
+        hour_tick(latest_hour: int)
+        phase_changed(from_phase: DayPhase, to_phase: DayPhase)
+        day_started(day: int, season: Season)
+        day_ended(day: int, season: Season)
+        late_night_warning()
+        late_night_pulse()
+        walk_home_started()
+        walk_home_completed()
+
+      Allowed once at residual transition:
+        season_started(Season.residual)   # 仅激活瞬间一次
+
+      Always allowed (read-only path):
+        DayManager.current_day getter / current_phase getter / current_season getter / in_game_seconds getter / is_residual getter
+    implementation_protocol: |
+      DayManager 内部 _signal_emit_guard() 辅助方法:
+
+        func _emit_or_freeze(signal_name: StringName, args: Array) -> void:
+            if _is_residual:
+                if OS.is_debug_build():
+                    push_warning("[ADR-0008 D-5] signal '%s' frozen by residual carve-out" % signal_name)
+                return
+            callv("emit_signal", [signal_name] + args)
+
+      所有 hour_tick / phase_changed / day_started / day_ended / late_night_* / walk_home_* 发射点必须经此 guard。
+    defense_in_depth: |
+      D-5 与 ADR-0006 D-5 (residual_write_deny) 互补:
+        - ADR-0006 D-5: mutator (advance_day / advance_phase) 在 is_residual=true 时拒写（assert）
+        - ADR-0008 D-5: signal emit 在 is_residual=true 时静默不发射（return）
+      二层闸门：即便 mutator 因 bug 被绕过调到，下游也不会因信号触发执行 gameplay 逻辑。
+    referenced_by:
+      - docs/architecture/adr-0008-determinism-charter.md
+      - docs/architecture/adr-0006-state-ownership-charter.md   # D-5 互补 (write-deny + signal-freeze)
+      - docs/architecture/adr-0003-priority-listener-bus.md     # bus host #1 — DayManager 是 priority listener bus host
+      - design/gdd/time-calendar.md                             # TR-time-cal-010 收口 owner
+      - design/gdd/save-load.md                                 # Rule 9.2 residual 守门 normative reference
+      - design/gdd/letter-data-system.md                        # residual 期 letter 状态 frozen
+      - design/gdd/resident-profile.md                          # residual 期 resident status frozen
+    added: 2026-05-17
+    revised: ""
+
+  - contract: dialogue_resume_protocol
+    status: active
+    pattern: signal + state-machine
+    producer: LetterDataSystem (扫 delivered_unread + dialogue_completed=false on state_loaded)
+    consumers:
+      - SceneManager (transition_to dialogue_scene_path → transition_completed → emit dialogue_resume_required)
+      - DayManager (walk_home_started hold/release per D-4)
+      - ResidentProfile (get_door_spawn_point + home_location 推导 return)
+    adr: docs/architecture/adr-0009-dialogue-resume-carve-out.md
+    signal_signature: "dialogue_resume_required(letter_id: StringName)"
+    interface: |
+      路径锁（ADR-0009 D-2）:
+        SaveSystem.load_latest()
+          → LetterDataSystem.deserialize() 扫 delivered_unread + dialogue_completed=false
+          → state_loaded 后 LetterDataSystem 启动 grace timer
+            create_timer(letter_dialogue_resume_grace_seconds=2.0,
+                         process_always=true,
+                         process_in_physics=false,
+                         ignore_time_scale=true)
+          → grace 末段 set WalkingSceneSnapshot{return_loc=recipient.home_location,
+                                                 spawn=ResidentProfile.get_door_spawn_point(),
+                                                 facing=Vector2.UP}
+          → SceneManager.transition_to(letter.dialogue_scene_path, FADE_DISSOLVE)
+          → transition_completed (plain signal, t=0 anchor)
+          → emit dialogue_resume_required(letter_id)
+      Residual 拦截（ADR-0008 D-5 边界）:
+        is_residual=true → 路径整段不执行 + push_warning + 清空 _pending_dialogue_resume_letter_id
+      Walk-home grace（ADR-0009 D-4）:
+        DayManager.emit_walk_home_started() if SceneManager.is_in_dialogue() → hold
+        SceneManager._on_dialogue_exited → release pending walk_home_started
+    referenced_by:
+      - docs/architecture/adr-0009-dialogue-resume-carve-out.md
+      - docs/architecture/adr-0010-state-machine-charter.md         # D-2 DialogueScene.scene_finished 触发器锁联锁
+      - design/gdd/letter-data-system.md      # Edge L425 修订后引用 + Knob L499 应用边界
+      - design/gdd/scene-management.md        # Rule 7 v2 schema + L.4 AC 修订后引用
+      - design/gdd/time-calendar.md           # Rule 5 dialogue grace 协同
+      - design/gdd/resident-profile.md        # home_location 静态字段 + get_door_spawn_point 公开方法
+    added: 2026-05-17
+    revised: ""
+
+  - contract: state_machine_charter
+    status: active
+    pattern: state_machine_invariant_set   # 3 SM enum + transition table + owner + trigger lock + cross-SM freeze
+    producer: ADR-0010 (charter only — 不引入新 state，不引入 StateMachine 基类)
+    consumers:
+      - LetterDataSystem        # LetterState 9 态 + 18 转移 owner（D-1）
+      - SceneManager            # SceneManagerState 5 态 + 6 转移 owner（D-3）
+      - DayManager              # DayPhase 7 态 + Season 4 值 + is_residual tri-state owner（D-4）
+      - DialogueScene           # delivered_unread → delivered 唯一权威触发器（D-2）
+      - SaveSystem              # _post_day_ended is_residual carry-forward 自愈（D-4 例外）
+    adr: docs/architecture/adr-0010-state-machine-charter.md
+    api_signature: |
+      # LetterState enum host (D-1)
+      class_name LetterState extends Object
+      enum State { LOCKED, AVAILABLE_AT_OFFICE, IN_POSTMAN_BAG, DELIVERED_UNREAD,
+                   DELIVERED, RETURNED_TO_OFFICE, EXPIRED, ARCHIVED, UNREACHABLE }
+      # 18 transitions: T-01..T-18b（详见 ADR-0010 D-1）
+      # 不可逆: DELIVERED → 任何未送达状态 = 禁止
+      # 终态: ARCHIVED（只读，对下游不再发信号）
+
+      # SceneManagerState enum host (D-3)
+      class_name SceneManagerState extends Object
+      enum State { IDLE, FADING_OUT, LOADING, CINEMATIC_PAYLOAD, FADING_IN }
+      # 6 transitions: S-01..S-06（详见 ADR-0010 D-3）
+      # 重入保护: state != IDLE 时 transition_to → ignore + log warning + 返回当前 transition_completed signal
+      # transition_failed: fallback FAMILY_HOME + dev assert / release error log
+
+      # DayPhase + Season + is_residual tri-state (D-4)
+      class_name DayPhase extends Object
+      enum Phase { MORNING, FORENOON, AFTERNOON, EVENING, DUSK, NIGHT, LATE_NIGHT }
+      class_name Season extends Object
+      enum Value { AUTUMN, WINTER, SPRING, SUMMER }   # MVP 仅 AUTUMN 有效
+      # is_residual=true: 3 SM 同时 frozen
+      #   - LetterState: 全部状态不转移
+      #   - DayLifecycle: phase 锁死 / hour_tick 不发射 / day_started+ended 永不发射
+      #   - SceneManager: residual_overlay_active=true 拒绝 dialogue transition
+    transition_trigger_lock:
+      letter_delivered_unread_to_delivered: "DialogueScene.scene_finished signal (sole trigger; external mark_delivered() rejected — D-2)"
+      scene_manager_state_transitions: "SceneManager 内部 6 转移全部由 transition_to entry + tween/load 完成驱动 — 不存在外部触发路径"
+      day_lifecycle_transitions: "DayManager 内部 advance_day() / advance_phase() + in_game_seconds 跨边界驱动 — 不存在外部触发路径"
+    cross_sm_freeze_invariant: |
+      is_residual=true 时 3 SM 同时 frozen（D-4 charter）:
+        - LetterDataSystem: residual write-deny (ADR-0006 D-5 referenced_by)
+        - DayManager: residual write-deny (ADR-0006 D-5 referenced_by)
+        - SceneManager: residual_overlay_active=true 拒绝 dialogue transition (ADR-0009 D-2 第 6 项)
+      Carry-forward 自愈例外:
+        - _post_day_ended 启动期检测 ending-trigger letter delivered + is_residual=false → 自动设 is_residual=true
+        - 这是检测后唯一允许设置 is_residual=true 的 mutation 路径（ADR-0008 D-5 + save-load Edge D.1）
+    referenced_by:
+      - docs/architecture/adr-0010-state-machine-charter.md
+      - docs/architecture/adr-0006-state-ownership-charter.md   # D-5 residual write-deny 依据
+      - docs/architecture/adr-0008-determinism-charter.md       # D-5 信号发射 freeze 语义层
+      - docs/architecture/adr-0009-dialogue-resume-carve-out.md  # D-2 第 6 项 is_residual block + delivered_unread 触发器联锁
+      - design/gdd/letter-data-system.md      # § Detailed Design L221-L262 9 状态 + 18 转移
+      - design/gdd/scene-management.md        # § Rule + L182-L216 5 态 + L288 重入保护
+      - design/gdd/time-calendar.md           # Rule 6 + Rule 7 + Rule 8 DayLifecycle + Season + residual
+      - design/gdd/save-load.md               # Rule 9.5 _post_day_ended carry-forward 协同
+      - design/gdd/resident-profile.md        # § Section A read DayManager state 协同
+    added: 2026-05-17
+    revised: ""
+
+  - contract: content_i18n_pipeline_charter
+    status: active
+    pattern: shared_resource          # 跨域 charter — content 仓库布局 + i18n 解析 + 缓存 + 热重载 + 构建期 sidecar 扫描 5 锚点
+    producer: ADR-0011 (charter only — 不引入新 autoload，复用 letter-data + resident-profile 既有 autoload)
+    consumers:
+      - LetterDataSystem        # D-2 _letter_body_text_cache + get_body_text + reload_letter_registry
+      - ResidentDataSystem      # D-2 _resident_body_text_cache + get_body_text + reload_resources
+      - TranslationServer       # D-2 i18n_key 解析 (Godot built-in)
+      - lint_runner.gd          # D-4 R-LINT-CI-016/017 host (ADR-0007 复用)
+      - tools/check_monologue_status.gd   # D-4 R-LINT-CI-016 sidecar 扫描器
+      - tools/check_i18n_keys.gd          # D-4 R-LINT-CI-017 i18n_key 解析校验器
+    adr: docs/architecture/adr-0011-content-i18n-pipeline.md
+    five_anchors:
+      - "D-1 Content Repository Layout — content/{letters,residents,i18n}/ 三子目录 + {id}_{locale}.md 路径派生 + {id}.status.yml sidecar 命名 + writer/programmer 路径不交叉"
+      - "D-2 Text Load + Cache Protocol — body .md 永久缓存 (autoload 生命期，≤ 100KB 总量) + dev clear via reload_*() + i18n_key 直调 tr()/TranslationServer (不引入 I18nService 包装层)"
+      - "D-3 Hot Reload Protocol Dev-Only — reload_letter_registry / reload_resources 双 API 同形 + OS.is_debug_build() 守卫 + 重读静态 .tres + body cache.clear() + .po 重读 + runtime per_state 不动 (save-load Rule 8.4 跨锁)"
+      - "D-4 Build-Gate Sidecar Scan — R-LINT-CI-016 (status ∈ {polished, locked} 否则 reject) + R-LINT-CI-017 (i18n_key 全解析否则 reject)，挂入 ADR-0007 lint_runner.gd"
+      - "D-5 Performance Budget + Verification — Steam Deck baseline body-text first-load P95 ≤ 16ms / cached read ≤ 0.1ms / L1 ≤ 2ms / serialize ≤ 0.7ms (100 次循环)"
+    cache_invariants: |
+      永久缓存语义 (D-2):
+        - cache key: StringName("%s_%s" % [id, locale])
+        - 生命期: autoload 生命期 (游戏退出才释放)
+        - 容量上界: 25 letter × ≤1KB md + 12 resident × 3 sidecar × ≤1KB ≈ 100KB (远低于 ADR-0001 2GB ceiling)
+        - 释放路径: reload_letter_registry / reload_resources 显式 .clear()，无其它路径
+        - runtime per_state 隔离: 缓存清理永不影响 _per_letter_state / _per_resident_state Dictionary
+    repository_layout_locked:
+      - "content/letters/{id}_{locale}.md — body 文本，写作者私域"
+      - "content/letters/{id}.status.yml — sidecar，YAML { status, last_polished_at, body_hash }"
+      - "content/residents/{id}_{locale}.md — 侧写/家世/邮差私人笔记三段，YAML front-matter 分段"
+      - "content/i18n/letters_{locale}.po — letter user-facing strings"
+      - "content/i18n/residents_{locale}.po — resident user-facing strings"
+      - "content/i18n/ui_{locale}.po — UI 通用文本（H3 范围外，预留）"
+    locale_mvp: "zh only (systems-index Localization deferred to Full Vision)；路径模板支持 _zh / _en / _ja，Beta 扩展时不变模板"
+    referenced_by:
+      - docs/architecture/adr-0011-content-i18n-pipeline.md
+      - docs/architecture/adr-0001-save-load-end-to-end-budget.md   # D-5 body-text first-load 子预算挂入 foundation tier
+      - docs/architecture/adr-0002-autoload-load-order.md           # D-2 不新增 autoload，复用既有
+      - docs/architecture/adr-0007-editor-validation-ci-lint.md     # D-4 R-LINT-CI-016/017 挂入 lint_runner.gd
+      - docs/architecture/adr-0008-determinism-charter.md           # D-3 hot reload 不读 mtime/wall-clock
+      - design/gdd/letter-data-system.md      # § 1 文本外置 + 热重载 / TR-001/002/017/020/022
+      - design/gdd/resident-profile.md        # § 1 typed Resource + 外置 i18n + 热重载 / TR-001/002
+      - design/gdd/save-load.md               # Rule 8 D8 hot reload 资源层 / Rule 8.4 跨锁
+    added: 2026-05-17
+    revised: ""
+
+  - contract: time_calendar_charter
+    status: active
+    pattern: charter_lock        # ADR-0012 D-1..D-7 升级 GDD time-calendar 设计层至工程合同
+    producer: DayManager (autoload index=0)
+    consumers:
+      - LetterDataSystem        # L3 仲裁 ts 经 get_in_game_seconds_int() 读取
+      - SceneManager            # dialogue freeze + walk-home cinematic 三段（D-4）
+      - MenuController          # ESC freeze_time(FROZEN_MENU_OPEN) + 在 walk-home 期间可用（D-4 / TR-020）
+      - JournalScene            # FROZEN_WRITING_JOURNAL freeze
+      - SaveSystem              # reset_to_day_one() caller guard + _post_day_ended hook 触发自愈（D-6 / D-7）
+      - "下游全部 typed signal listener (Lighting / Audio / UI / InnerMonologue / Letter Delivery)"
+    adr: docs/architecture/adr-0012-time-calendar-charter.md
+    anchors:
+      D-1: "_process 推进 + 4 FROZEN reason key (FROZEN_MENU_OPEN / FROZEN_DIALOGUE / FROZEN_POST_WALK_HOME / FROZEN_WRITING_JOURNAL) + focus_lost 显式不订阅 + get_in_game_seconds_int() int(floor) 截断"
+      D-2: "9 typed signals 完整签名（day_started / day_ended / season_started / season_ended / phase_changed / late_night_warning / late_night_pulse / walk_home_started / walk_home_completed）+ hour_tick opt-in priority bus only"
+      D-3: "lag-spike 单帧 coalesce — hour_tick latest only + phase_changed (prev_phase -> curr_phase) 单 pair"
+      D-4: "walk-home cinematic 4.0s 三段（fade 1.5s + walk 2.0s + fade-from 0.5s）+ ESC 菜单 CanvasLayer layer >= 200 + Tween PAUSE_MODE_STOP"
+      D-5: "time_scale Settings 滑条 3 档（16/24/48）+ ConfigFile user://settings.cfg 持久化（非 game save）+ 立即生效不重置 seconds"
+      D-6: "reset_to_day_one() public API + get_stack() caller guard (仅 SaveSystem.start_new_game / _handle_corrupted_save_recovery 合法)"
+      D-7: "_post_day_ended(day) protected hook — _detect_ending_letter_delivered + 强制 is_residual=true + push_warning + 幂等"
+    cinematic_constants:
+      CINEMATIC_FADE_OUT_SEC: 1.5
+      CINEMATIC_WALK_SEC: 2.0
+      CINEMATIC_FADE_IN_SEC: 0.5
+    settings_persistence:
+      path: "user://settings.cfg"
+      section: "time_calendar"
+      key: "time_scale"
+      allowed_values: [16.0, 24.0, 48.0]   # UI 滑条暴露；dev console 边界扩 16-72
+      default: 24.0
+    referenced_by:
+      - docs/architecture/adr-0012-time-calendar-charter.md
+      - design/gdd/time-calendar.md          # Rule 1..9 + Player-Exposed Knobs + AC 1031-1033
+      - design/gdd/save-load.md              # Rule 9.5 carry-forward / Edge D.1 self-heal
+      - design/gdd/letter-data-system.md     # L3 仲裁 ts 精度 + ending-trigger metadata
+    added: 2026-05-18
+    revised: ""
+
+  - contract: focus_mode_changed
+    status: active
+    pattern: signal
+    producer: InputAbstraction (F8 Node autoload — ADR-0013 D-1)
+    consumers:
+      - FocusRouter (P1 UI Framework base class — all UI screens)
+    adr: docs/architecture/adr-0013-ui-architecture-accessibility.md
+    signal_signature: "focus_mode_changed(new_mode: InputAbstraction.FocusMode)"
+    referenced_by:
+      - docs/architecture/adr-0013-ui-architecture-accessibility.md
+    added: 2026-05-18
+    revised: ""
+
+  - contract: ui_theme_loading
+    status: active
+    pattern: direct_call
+    producer: ThemeLoader (P1 UI Framework static utility — ADR-0013 D-3)
+    consumers:
+      - MainMenu / PauseMenu / SettingsMenu / JournalUI / RouteMapUI (all extend FocusRouter)
+    adr: docs/architecture/adr-0013-ui-architecture-accessibility.md
+    api: "ThemeLoader.load_theme(screen_name: String, variant: ThemeVariant) -> Theme"
+    variants: "SCALE_75 (75%) / SCALE_100 (100%) / SCALE_150 (150%) — 3 pregenerated Theme .tres per screen"
+    referenced_by:
+      - docs/architecture/adr-0013-ui-architecture-accessibility.md
+    added: 2026-05-18
+    revised: ""
+
+  - contract: lighting_priority_listener_subscriptions
+    status: active
+    pattern: event_bus
+    producer: DayManager (Foundation autoload, ADR-0012 D-2)
+    consumers:
+      - LightingSystem (P4 Presentation — ADR-0014 D-3)
+    adr: docs/architecture/adr-0014-2d-warm-glow.md
+    priority: NORMAL=100
+    signals_subscribed:
+      - hour_tick(hour: int)              # opt-in only — register_priority_listener required (ADR-0003 D-5)
+      - phase_changed(from, to: DayPhase) # 普通 + bus dual
+      - walk_home_started(day: int)
+      - walk_home_completed(day: int)
+    constraints: "plain .connect() prohibited for hour_tick (opt-in); _exit_tree() must symmetrically unregister (ADR-0003 R-1 hot-reload contract)"
+    referenced_by:
+      - docs/architecture/adr-0014-2d-warm-glow.md
+      - docs/architecture/adr-0003-priority-listener-bus.md  # bus topology table
+      - docs/architecture/adr-0012-time-calendar-charter.md  # signal source
+    added: 2026-05-18
+    revised: ""
+
+# Example:
+#
+# interfaces:
+#   - contract: damage_delivery
+#     status: active
+#     pattern: signal          # how the producer notifies consumers
+#     producer: combat-system
+#     consumers:
+#       - health-system        # receives damage_dealt signal, applies to health
+#       - ui-system            # receives damage_dealt signal, shows damage number
+#       - audio-system         # receives damage_dealt signal, plays SFX
+#     adr: docs/architecture/adr-0003-combat-system.md
+#     signal_signature: "damage_dealt(amount: float, target: Node, is_crit: bool)"
+#     referenced_by:
+#       - docs/architecture/adr-0003-combat-system.md
+#       - docs/architecture/adr-0001-health-system.md
+#     added: 2026-03-26
+#     revised: ""
+
+
+# ─── PERFORMANCE BUDGETS ──────────────────────────────────────────────────────
+# Frame time allocations per system, against a defined total frame budget.
+# Conflicts: allocations that sum to more than the total budget = unshippable.
+#
+# Register a budget when an ADR explicitly claims a frame time allocation.
+# The registry lets /architecture-review verify the total doesn't exceed the target.
+
+performance_budgets:
+  - target_fps: 60
+    total_frame_budget_ms: 16.6
+    platform: PC               # PC + Steam Deck (technical-preferences.md)
+    adr: docs/architecture/adr-0001-save-load-end-to-end-budget.md
+    added: 2026-05-16
+    revised: ""
+
+  - system: save-load-sync-main-thread
+    status: active
+    budget_ms: 5.0
+    measurement: "P99 hard ceiling (phase A+B+C+G per save-load Rule 7.1)"
+    adr: docs/architecture/adr-0001-save-load-end-to-end-budget.md
+    notes: "Save_now() 主线程同步阶段总预算；超出视为性能回归且 CI 卡 PR (save-load Rule 7.3 20% 阈值)"
+    referenced_by:
+      - docs/architecture/adr-0001-save-load-end-to-end-budget.md
+      - design/gdd/save-load.md
+    added: 2026-05-16
+    revised: ""
+
+  - system: save-load-foundation-tier-serialize-per-system
+    status: active
+    budget_ms: 0.7
+    measurement: "P95 + 2σ, sample size ≥ 200, per-system"
+    adr: docs/architecture/adr-0001-save-load-end-to-end-budget.md
+    notes: "Foundation tier 资格封闭：letter-data / time-calendar / scene-management 终生有效，扩容需新 ADR"
+    referenced_by:
+      - docs/architecture/adr-0001-save-load-end-to-end-budget.md
+      - design/gdd/save-load.md
+      - design/gdd/letter-data-system.md
+      - design/gdd/time-calendar.md
+      - design/gdd/scene-management.md
+    added: 2026-05-16
+    revised: ""
+
+  - system: save-load-feature-tier-serialize-per-system
+    status: active
+    budget_ms: 0.3
+    measurement: "P95 + 2σ, sample size ≥ 200, per-system"
+    adr: docs/architecture/adr-0001-save-load-end-to-end-budget.md
+    notes: "Feature tier 单系统硬契约，不允许借支；适用 resident-profile / weather / inner-monologue / journal-book / keepsake 及未来同类"
+    referenced_by:
+      - docs/architecture/adr-0001-save-load-end-to-end-budget.md
+      - design/gdd/save-load.md
+    added: 2026-05-16
+    revised: ""
+
+  - system: day-ended-frame-total
+    status: active
+    budget_ms: 8.3
+    measurement: "P99 hard ceiling (HIGHEST + NORMAL + LOWEST=SaveSystem + _post_day_ended hook)"
+    adr: docs/architecture/adr-0001-save-load-end-to-end-budget.md
+    notes: "与 time-calendar Rule 8 lag-spike 半帧契约对齐；P95 设计目标 ≤ 6.45 ms"
+    referenced_by:
+      - docs/architecture/adr-0001-save-load-end-to-end-budget.md
+      - docs/architecture/adr-0003-priority-listener-bus.md
+      - design/gdd/save-load.md
+      - design/gdd/time-calendar.md
+    added: 2026-05-16
+    revised: ""
+
+  - system: letter-body-text-first-load
+    status: active
+    budget_ms: 16.0
+    measurement: "P95 over 100 loops on Steam Deck FAT32 SD 卡冷启动后首次 get_body_text"
+    p99_threshold_ms: 24.0   # 1.5x P95 advisory，非 BLOCKING
+    cached_read_budget_ms: 0.1   # P95 缓存命中
+    adr: docs/architecture/adr-0011-content-i18n-pipeline.md
+    notes: "letter-data 域 body .md 文本 first-load 子预算（ADR-0001 foundation tier 内的 content-pipeline carve-out）；与 letter-data serialize 0.7ms 解耦因 body 文本不入 SaveData root；fixture: tests/perf/test_letter_body_first_load.gd 100 次循环每次清缓存重读"
+    referenced_by:
+      - docs/architecture/adr-0011-content-i18n-pipeline.md
+      - docs/architecture/adr-0001-save-load-end-to-end-budget.md
+      - design/gdd/letter-data-system.md      # TR-letter-data-022
+      - design/gdd/resident-profile.md        # 同形 sidecar 加载预算
+    added: 2026-05-17
+    revised: ""
+
+  - system: walk-home-cinematic-total
+    status: active
+    budget_ms: 4000              # 1500 fade-out + 2000 walk + 500 fade-in，固定时长非 frame budget
+    breakdown:
+      fade_out_ms: 1500
+      walk_silhouette_ms: 2000
+      fade_in_ms: 500
+    adr: docs/architecture/adr-0012-time-calendar-charter.md
+    note: "art-team 锁定节奏，改值需 ADR amendment；ESC 菜单期间 cinematic 暂停（PAUSE_MODE_STOP），不计入 4.0s"
+    added: 2026-05-18
+    revised: ""
+
+  - system: settings-configfile-load
+    status: active
+    budget_ms: 5                 # 启动期一次性读取（user://settings.cfg）
+    platform: SteamDeck baseline
+    adr: docs/architecture/adr-0012-time-calendar-charter.md
+    added: 2026-05-18
+    revised: ""
+
+# Example:
+#
+# performance_budgets:
+#   - target_fps: 60
+#     total_frame_budget_ms: 16.6
+#     platform: PC             # PC | Console | Mobile | All
+#     adr: docs/architecture/adr-0000-performance-targets.md
+#     added: 2026-03-26
+#     revised: ""
+#
+#   - system: combat
+#     status: active
+#     budget_ms: 2.0
+#     adr: docs/architecture/adr-0003-combat-system.md
+#     notes: "Includes physics queries, hitbox evaluation, and damage calculation"
+#     referenced_by:
+#       - docs/architecture/adr-0003-combat-system.md
+#     added: 2026-03-26
+#     revised: ""
+
+
+# ─── API DECISIONS ───────────────────────────────────────────────────────────
+# Which engine APIs are chosen for which purpose across the project.
+# Conflicts: two ADRs using different APIs for the same purpose = inconsistent
+# implementation that breaks when one system expects the other's API.
+#
+# Register an API decision when the choice is non-obvious and other ADRs might
+# make a different choice for the same purpose without knowing this was decided.
+
+api_decisions:
+  - purpose: save_system_async_dispatch
+    status: active
+    api: WorkerThreadPool.add_task (返回值 task_id 必须保留)
+    not: 手工 Thread 类 / 自建线程池
+    adr: docs/architecture/adr-0001-save-load-end-to-end-budget.md
+    reason: "Godot 4.x 内置工作线程池，autoload 生命周期 = 进程；task_id 用于退出时 wait_for_task_completion 防回调悬空（R-1）"
+    referenced_by:
+      - docs/architecture/adr-0001-save-load-end-to-end-budget.md
+      - design/gdd/save-load.md
+    added: 2026-05-16
+    revised: ""
+
+  - purpose: cross_system_event_dispatch_pattern
+    status: active
+    api: "DayManager.register_priority_listener / SceneManager.register_priority_listener (priority listener bus)"
+    not: "plain Godot signal.connect() — 对 hour_tick 等 opt-in signal 完全无效；对 day_started/day_ended 等 priority 化 signal 触发顺序不可预测"
+    adr: docs/architecture/adr-0003-priority-listener-bus.md
+    reason: "5 GDD 跨锁需要显式 priority 排序（HIGHEST=0 letter-data → NORMAL=100 大多数下游 → LOWEST=999 SaveSystem）+ opt-in 订阅（hour_tick 仅显式调用方收回调）+ try/catch 异常隔离；plain .connect() 无法表达这三件事中的任何一件。"
+    referenced_by:
+      - docs/architecture/adr-0003-priority-listener-bus.md
+      - design/gdd/time-calendar.md          # canonical owner Rule 8
+      - design/gdd/save-load.md
+      - design/gdd/scene-management.md
+      - design/gdd/letter-data-system.md
+      - design/gdd/resident-profile.md
+    added: 2026-05-17
+    revised: ""
+
+  - purpose: alias_based_id_rename_migration
+    status: active
+    api: "5-step alias resolution (real-id 优先 / alias 解析 / _orphans 隔离 / collision editor reject / runtime state carry over)"
+    not: "static rename map / search-replace 全量资源 / migrator 内 special-case id rename — 三者都破坏 N 重放或加重 schema-break 心智成本"
+    adr: docs/architecture/adr-0004-save-schema-version-alias.md
+    reason: "letter-data §5c 与 resident-profile R4 已各自镜像同形 5 步算法；ADR-0004 D-3 升级为 charter 唯一 source of truth — 任何持有 id+aliases 字段的 typed Resource 必须实现这 5 步，未来新系统不再独立设计 id 改名兼容方案。"
+    algorithm_locked:
+      - "Step 1: real-id 优先（saved_id 直接命中 R.id → bind R，不查 aliases）"
+      - "Step 2: alias 解析次之（saved_id ∈ L.aliases → bind L，存档运行时改写 saved_id = L.id 持久化；L.aliases 不动）"
+      - "Step 3: _orphans 隔离（Step 1+2 都未命中 → 进 _orphans 桶；orphan_count 进入 save-load Rule 6.3 协议，不静默丢弃）"
+      - "Step 4: collision 编辑器拒绝（任意两个资源 aliases 重叠 OR alias 与另一资源 id 冲突 → editor build reject）"
+      - "Step 5: runtime state 完整 carry over（Step 2 成功后存档条目全部 owning-GDD-defined 字段复制到新 id 绑定上，不重置任何字段）"
+    aliases_array_threshold: "≤ 16 per resource (charter advisory)；超出 push_warning 一次（不 reject）；阈值面向 letter writer / resident designer 防御"
+    aliases_lifecycle: "永久保留 — 不 GC；保证跨 5+ 版本旧档 100% 迁移可靠；项目预期 letter ≤ 25 / resident ≤ 12，aliases 平均 ≤ 16，最坏总体积 ~640 项 StringName 可忽略"
+    real_id_precedence_rationale: "real-id 永远胜 alias — 即便 saved_id 同时命中某资源 R.id 与另一资源 L.aliases，也只 bind R；保证 letter writer 可放心给新 letter 用任意旧名作 id（不会被任何 alias 表劫持）"
+    referenced_by:
+      - docs/architecture/adr-0004-save-schema-version-alias.md
+      - design/gdd/letter-data-system.md     # § Save Migration via Aliases — 改为 normative reference
+      - design/gdd/resident-profile.md       # R4 — 改为 normative reference
+    added: 2026-05-17
+    revised: ""
+
+  - purpose: atomic_rename_with_deferred_retry
+    status: active
+    api: "DirAccess.rename_absolute(source, dest) -> Error + 失败 50ms SceneTree.create_timer(0.05).timeout deferred retry 1 次"
+    not: "OS.delay_msec / sleep / await OS.delay (主线程 sleep) — 直接破 ADR-0001 主线程 5.0 ms 预算 + 60 FPS 帧率，重试期间整游戏卡帧"
+    adr: docs/architecture/adr-0005-atomic-write-backup-quarantine.md
+    reason: "Windows 上 AV / 索引服务 / 指纹软件短暂锁定文件 mtime 是 transient rename 失败的常见来源；50ms deferred timer 覆盖 NTFS 文件锁释放典型时长 (10-30ms) + 一倍余量；deferred 而非 sleep 让玩家其他交互保持 60 FPS 响应"
+    return_value_semantics: "DirAccess.rename_absolute() 返回 Error enum（OK=0，非零为各类 ERR_*），非 bool — 必须 if X != OK / if X == OK 显式比较；同款陷阱见 ADR-0001 R-1 单实例守门 Error/bool 区分；本 ADR V-A specialist 已锁"
+    retry_parameters_locked: "1 次 + 50ms 间隔；2 次重试是 ROI 拐点之外（业界 AV 锁定窗口 ≤ 100ms）；FAIL_DISK_FULL / 其它非 transient 错误不重试（disk full 重试无意义）"
+    state_machine_during_retry: "_async_in_flight 保持 true 直到第 2 次 rename 完成或失败；save_completed 信号在最终结果时 emit 一次（不在第 1 次失败时 emit）；重试期间 save_now() 第二次调用返 FAIL_VALIDATION（ADR-0001 R-1 单实例守门）"
+    referenced_by:
+      - docs/architecture/adr-0005-atomic-write-backup-quarantine.md
+      - design/gdd/save-load.md              # Rule 4.3 失败矩阵 row 5
+    added: 2026-05-17
+    revised: ""
+
+  - purpose: autoload_unregister_then_register_on_ready
+    status: active
+    api: "register_priority_listener() 之前必须先调用 unregister_priority_listener()（idempotent，第一次启动时 unregister 是 silent no-op）"
+    not: "直接 register_priority_listener() 无前置 unregister — 在 dev hot reload / test harness 注入场景会留下 dangling listener，旧 Callable 指向已释放对象，依靠 ADR-0003 Callable.is_valid 自愈兜底但每次 emit 才清，长 idle 累积"
+    adr: docs/architecture/adr-0002-autoload-load-order.md
+    reason: "ADR-0003 dangling listener 自愈是 emit 路径成本（每次 emit 检查 is_valid + 清理）；本协议在 register 路径加一次性预防成本，release build 中是 no-op + register（与原方案等价，无性能损失），dev hot reload 体验干净（无 dangling 与 fresh 共存的中间态）。ADR-0002 D-4 锁。"
+    correct_form: |
+      func _ready() -> void:
+          # D-4 协议：先反注册（idempotent）再注册
+          DayManager.unregister_priority_listener("day_started", _on_day_started)
+          DayManager.unregister_priority_listener("day_ended", _on_day_ended)
+          DayManager.register_priority_listener("day_started", _on_day_started, ListenerPriority.HIGHEST)
+          DayManager.register_priority_listener("day_ended", _on_day_ended, ListenerPriority.HIGHEST)
+          _ready_timestamp = Time.get_ticks_usec()
+    enforcement: "godot-specialist code review checklist + tests/unit/setup/test_hot_reload_unregister_then_register.gd（spy unregister called before register）"
+    referenced_by:
+      - docs/architecture/adr-0002-autoload-load-order.md
+      - docs/architecture/adr-0003-priority-listener-bus.md  # 上游自愈兜底由本协议预防
+    added: 2026-05-17
+    revised: ""
+
+  - purpose: single_writer_path_through_save_system
+    status: active
+    api: "<Owner>.deserialize(typed_sub_resource) / <Owner>.reset_to_initial() — 调用方仅允许 SaveSystem.load_latest / SaveSystem.handle_new_game_confirmed 内部"
+    not: "任何其它系统调用 owner.deserialize / owner.reset_to_initial — 包括 dev console 之外的 GameFlow / 主菜单 / Sprint test fixture / hot reload helper；这些路径必须改用 SaveSystem.load_latest 或 SaveSystem.handle_new_game_confirmed 走完整持久化协议"
+    adr: docs/architecture/adr-0006-state-ownership-charter.md
+    reason: "ADR-0006 D-3 锁 owner state 唯一外部写路径 = SaveSystem.deserialize / reset_to_initial。其它任何路径绕过 SaveSystem 等于建立第二个写入源 → state 身份分裂 → Pillar 5 破。SaveSystem 内部已统一处理 schema version 双锚校验（ADR-0004 D-2）+ 5 步 alias 解析（ADR-0004 D-3）+ orphan_count 协议（save-load Rule 6.3）+ residual 守门（save-load Rule 9.2）+ atomic write 协议（ADR-0005 D-1）+ priority listener emit (ADR-0003) — 这些工程合同任一漏掉都会让玩家可感知。"
+    correct_form: |
+      # 正确：通过 SaveSystem
+      SaveSystem.load_latest()  # 内部串调 letter_data.deserialize / time_calendar.deserialize / ...
+      SaveSystem.handle_new_game_confirmed()  # 内部串调 全 owner.reset_to_initial
+
+      # dev console 豁免（D-6，仅 dev build）
+      func debug_force_letter_state(id, state):
+          if not OS.is_debug_build(): return
+          LetterDataSystem._letter_states[id].state = state  # 反射写绕过
+
+      # 错误：外部直接调 owner.deserialize
+      LetterDataSystem.deserialize(some_data)  # ❌ D-3 锁
+    enforcement: "tests/unit/setup/test_no_external_deserialize_caller.gd（grep src/**/*.gd 中 `\\.deserialize\\(` 调用方仅允许在 src/save_system/ 子目录）；godot-specialist code review checklist V-7 锁；dev console 豁免要求 OS.is_debug_build() 守门"
+    referenced_by:
+      - docs/architecture/adr-0006-state-ownership-charter.md
+      - docs/architecture/adr-0004-save-schema-version-alias.md     # deserialize 协议复用 ADR-0004 D-2 + D-3
+      - docs/architecture/adr-0005-atomic-write-backup-quarantine.md # SaveSystem.load_latest / handle_new_game_confirmed 是调用方
+      - design/gdd/save-load.md                                     # Rule 6 layered recovery 内部串调上游 deserialize
+    added: 2026-05-17
+    revised: ""
+
+  - purpose: ci_lint_runner_entry_point
+    status: active
+    api: |
+      tools/ci/lint_runner.gd 必须 `extends SceneTree`，并在 `_init()` 中执行所有 lint 后调 `quit(fail_count)` 返回 exit code。
+      tools/ci/determinism_harness.gd 同样必须 `extends SceneTree`。
+    not: |
+      tools/ci/lint_runner.gd 禁止 `extends Node` / `extends Object` / 无 extends —— Godot 4.6 `--headless --script` 入口必须 SceneTree 或 MainLoop，否则被静默忽略，CI 看似通过实际未执行任何 lint。
+    adr: docs/architecture/adr-0007-editor-validation-ci-lint.md
+    reason: "godot-specialist 引擎兼容性审计 (2026-05-17) 锁：4.6 `--headless --script` 入口约束自 4.0 起未变。`extends SceneTree` 是唯一保证脚本被实际执行 + exit code 经 quit() 正确传给 shell 的入口形式。任何其他 extends 会导致 CI lint 静默 no-op → 玩家可见破损内容潜入构建。"
+    enforcement: |
+      lint_runner.gd 自检阶段反向 grep `tier in {ci, both}` 的所有 enforcement_path 文件，确认头部 `extends SceneTree`，未含 → meta-lint reject (R-LINT-CI-META-003)
+    referenced_by:
+      - docs/architecture/adr-0007-editor-validation-ci-lint.md
+      - docs/engine-reference/godot/breaking-changes.md
+    added: 2026-05-17
+    revised: ""
+
+  - purpose: editor_lint_resource_validation
+    status: active
+    api: |
+      所有需 lint 的 Resource 子类必须:
+        1. 文件头 `@tool` 注解
+        2. 实现普通方法 `func validate() -> PackedStringArray`（非 Godot 虚方法，rule_id 前缀编码 severity，如 "R-LINT-EDITOR-001 BLOCKING: ..."）
+        3. EditorInspectorPlugin._parse_begin(object) 中 `if object.has_method("validate")` 调用渲染警告条
+        4. lint_runner.gd 同样 `load(path).validate()` 调用作 CI 入口
+      validate() 是编辑器 + CI 共用的单一真相入口。
+    not: |
+      禁止依赖 `Resource._get_configuration_warnings()` —— 该虚方法是 Node 专属，Resource 上 4.x 全系列不存在；声明它不会报错但编辑器永不调用，inspector 不显警告三角，lint 完全失效。godot-specialist 引擎兼容性审计 (2026-05-17) BLOCK 项。
+    adr: docs/architecture/adr-0007-editor-validation-ci-lint.md
+    reason: "Resource 上不存在 `_get_configuration_warnings`（仅 Node 有）。普通方法 `validate()` 反而比虚方法更优雅：单一签名、双向调用、无 API 分裂、CI 与编辑器共享代码路径。"
+    enforcement: |
+      meta-lint R-LINT-CI-META-001/002:
+        反向 grep lint_rules.yaml 中 tier=editor 的 enforcement_path 文件:
+          - 头部必须含 `@tool` → 否则 reject
+          - 必须含 `func validate(` → 否则 reject
+    referenced_by:
+      - docs/architecture/adr-0007-editor-validation-ci-lint.md
+      - docs/engine-reference/godot/breaking-changes.md
+    added: 2026-05-17
+    revised: ""
+
+  - purpose: canonical_tie_break_lex_asc
+    status: active
+    api: |
+      多候选取一仲裁 — 三层 key 结构（primary DESC, secondary DESC, tertiary id_lex_asc ASC）+ 显式 String 转换:
+
+        var sorted := candidates.duplicate()
+        sorted.sort_custom(func(a, b):
+            if a.primary != b.primary: return a.primary > b.primary  # DESC
+            if a.secondary != b.secondary: return a.secondary > b.secondary  # DESC
+            return String(a.id) < String(b.id)  # tertiary lex_asc ASC
+        )
+        var winner = sorted[0]
+
+      ID 比较辅助:
+        func _id_lex_lt(a: StringName, b: StringName) -> bool:
+            return String(a) < String(b)
+    not: |
+      禁止 StringName `<` 直接比较：`return a.id < b.id`（StringName lex 顺序未文档化，跨 Godot 版本可能漂移）。
+      禁止三层 key 全相等时静默选第一个：必须 `assert(false, "duplicate id violates ADR-0007 R-LINT-EDITOR uniqueness lint")`。
+    adr: docs/architecture/adr-0008-determinism-charter.md
+    reason: "ADR-0008 D-2 锁：letter-data L3 + resident-profile R3 已各自实现同形仲裁；本 ADR 提升为 project-wide canonical 规则。显式 String() 转换是对 Godot 4.6 StringName 排序未文档化语义的防御 — 即便当前版本 lex 等价，未来版本不保证。三层 key 全相等抛 assert 是因为 id uniqueness 已由 ADR-0007 R-LINT-EDITOR-001 编辑器期 lint 卡住，运行期碰到等同数据违例。"
+    referenced_by:
+      - docs/architecture/adr-0008-determinism-charter.md
+      - design/gdd/letter-data-system.md       # L3 三键仲裁 §L383-396 — 改为 normative reference
+      - design/gdd/resident-profile.md         # R3 字典序排序 §L379-395 — 改为 normative reference
+    added: 2026-05-17
+    revised: ""
+
+  - purpose: sha256_replay_canonical_form
+    status: active
+    api: |
+      N=5 SHA-256 重放 hash 计算（语义层 fixture 范围 + canonical_form 转换）:
+
+        func compute_state_hash(save_data: SaveData) -> String:
+            var ctx := HashingContext.new()
+            ctx.start(HashingContext.HASH_SHA256)
+            var canonical_dict := _to_canonical_form(save_data)  # sorted keys + String 转换
+            var canonical_json := JSON.stringify(canonical_dict, "", false)
+            ctx.update(canonical_json.to_utf8_buffer())
+            return ctx.finish().hex_encode()
+
+      Fixture 必须进 hash 字段:
+        - schema_version (ADR-0004 dual-anchor)
+        - time_calendar (current_day, current_season, is_residual)
+        - letter_data.per_letter_state (sorted by letter id, 全 7 字段)
+        - resident_runtime_state.residents (sorted by resident id) + scheduled_leaves (sorted by resident id)
+        - scene_state (current_location_id, residual_overlay_active)
+
+      Fixture 排除字段:
+        - _orphans 桶（依赖资源集，hash 漂移）
+        - WalkingSceneSnapshot（autoload-held，不进 SaveData root）
+        - Performance 数据（ticks_msec 测量值不入档）
+    not: |
+      禁止用 var2bytes() / str(save_data).sha256_text() 等替代方案 — 前者依赖 Variant 二进制布局未文档化，后者依赖 to_string 实现细节。
+      禁止把 _orphans 进 hash — orphan 检测依赖资源集，资源集变更（letter writer 删旧 letter）会让相同 logical state 产生不同 hash，N=5 重放误判 FAIL。
+      禁止 ticks_msec / wall_clock 字段进 hash（D-1 已禁这些字段进 SaveData，此处冗余防御）。
+    adr: docs/architecture/adr-0008-determinism-charter.md
+    reason: "ADR-0008 D-6 锁：HashingContext.start(HASH_SHA256) 是 Godot 4.0 GA idiomatic API，文档稳定；JSON.stringify with sort_keys=false 配合 D-3 sorted keys 协议，让 hash 输入字节稳定。fixture 字段范围由本 ADR D-6 显式枚举 — 任何 SaveData schema 变更（ADR-0004 alias migration）必须同步更新 fixture，避免漂移误判。"
+    referenced_by:
+      - docs/architecture/adr-0008-determinism-charter.md
+      - docs/architecture/adr-0007-editor-validation-ci-lint.md  # D-6 工程契约 (runner / 报告) 由 ADR-0007 提供，本 ADR 锁语义层
+      - docs/architecture/adr-0004-save-schema-version-alias.md  # STATIC_SLOTS 决定 typed Resource 字段顺序
+      - design/gdd/save-load.md                                  # V-2 N 次重放规约
+    added: 2026-05-17
+    revised: ""
+
+  - purpose: dialogue_resume_t0_anchor
+    status: active
+    api: "dialogue_resume_required(letter_id: StringName) emit at SceneManager.transition_completed (dialogue path)"
+    not: "emit at SaveSystem.load_completed / state_loaded — 在 dialogue scene _ready() 之前发出会 drop or double-trigger（gdd-cross-review WARN-A 已识别）"
+    adr: docs/architecture/adr-0009-dialogue-resume-carve-out.md
+    reason: "ADR-0009 D-2 锁：load_latest → state_loaded 后启动 grace timer（process_always=true / ignore_time_scale=true，参数显式锁防 ESC pause / time_scale 漂移）→ transition_to(dialogue_scene_path, FADE_DISSOLVE) → transition_completed 信号触发后 emit dialogue_resume_required；保证 DialogueScene._ready() 已就位再发，玩家见到敲门 + 对话渐进的完整重现仪式（Pillar 5 家会记住）。"
+    referenced_by:
+      - docs/architecture/adr-0009-dialogue-resume-carve-out.md
+      - design/gdd/letter-data-system.md   # Edge L425 + Knob L499 修订后引用
+      - design/gdd/scene-management.md     # Rule 7 + L.4 AC 修订后引用
+      - design/gdd/gdd-cross-review-2026-05-16-v2.md   # WARN-A 修订项收口
+    added: 2026-05-17
+    revised: ""
+
+  - purpose: scene_manager_save_data_v2_schema
+    status: active
+    api: "SceneManagerSaveData v2: { version: int, current_scene_id: int (LocationID only), spawn_point: Vector2, facing: Vector2 }"
+    not: "v1 字段 return_to_location_id 已删（dialogue carve 单一真相 = letter-data delivered_unread state）；current_scene_id: Variant (int OR String) 已收紧为 int"
+    adr: docs/architecture/adr-0009-dialogue-resume-carve-out.md
+    reason: "ADR-0009 D-1 + ADR-0006 D-1 + ADR-0008 D-6 carve-out 一致：dialogue path / WalkingSceneSnapshot autoload-held 不进 SaveData root；CURRENT_VERSION 1→2 走 ADR-0004 D-2 双锚 + D-4 M-1 migrator（migrate_v1_to_v2 静态函数 + dispatcher idempotent，非函数体可重入）；v1 schema 类 SceneManagerSaveDataV1 在 src/core/save/legacy/ 永久保留（防 schema 漂移）。"
+    referenced_by:
+      - docs/architecture/adr-0009-dialogue-resume-carve-out.md
+      - docs/architecture/adr-0004-save-schema-version-alias.md  # D-2 双锚 / D-4 migrator 协议来源
+      - docs/architecture/adr-0006-state-ownership-charter.md    # D-1 WalkingSceneSnapshot 不进 root
+      - docs/architecture/adr-0008-determinism-charter.md        # D-6 fixture 排除 WalkingSceneSnapshot
+      - design/gdd/scene-management.md   # Rule 7 修订后引用
+    added: 2026-05-17
+    revised: ""
+
+  - purpose: dialogue_scene_finished_unique_trigger
+    status: active
+    api: "DialogueScene.scene_finished signal → LetterDataSystem._on_dialogue_scene_finished hook"
+    not: "外部系统直接调用 LetterDataSystem.mark_delivered(letter_id) 在 letter.state == DELIVERED_UNREAD 时"
+    adr: docs/architecture/adr-0010-state-machine-charter.md
+    reason: "ADR-0010 D-2 锁：DELIVERED_UNREAD → DELIVERED 是 LetterState 18 转移中唯一存在外部 mutation API 路径的转移；charter 锁定 DialogueScene.scene_finished 是该转移的唯一权威触发器，避免玩家未读完信时被静默标 delivered（Pillar 5 仪式感 + delivered 不可逆边界保护）。其他 17 个转移触发器全部由 LetterDataSystem 内部触发（day_ended/day_started/recipient_left/blocks_letter_ids 求值），不存在外部路径。"
+    referenced_by:
+      - docs/architecture/adr-0010-state-machine-charter.md
+      - docs/architecture/adr-0009-dialogue-resume-carve-out.md   # D-2 dialogue resume 工程入口契约联锁
+      - design/gdd/letter-data-system.md   # L582 转移表 owner 行 + L221-L262 状态机
+      - design/gdd/scene-management.md     # Rule 4 dialogue lifecycle 引用
+    added: 2026-05-17
+    revised: ""
+
+  - purpose: body_text_cache_permanent
+    status: active
+    api: |
+      letter-data autoload _letter_body_text_cache: Dictionary[StringName(id_locale) -> String]，永驻 autoload 生命期
+      resident-profile autoload _resident_body_text_cache: Dictionary，同形语义
+      Public API:
+        LetterDataSystem.get_body_text(letter_id: StringName) -> String
+        ResidentDataSystem.get_body_text(resident_id: StringName, section: StringName) -> String
+        # section ∈ {profile, family, postman_note} (resident-profile 三段 YAML front-matter)
+      Cache 释放路径 (dev-only):
+        LetterDataSystem.reload_letter_registry()  # OS.is_debug_build() 守卫，调 _letter_body_text_cache.clear()
+        ResidentDataSystem.reload_resources()      # 同形
+    not: |
+      禁用 LRU N=k 缓存（D-2 Alt 2 拒绝原因）：换出抖动破坏 P95 16ms 预算 + Steam Deck FAT32 SD 卡冷读取 1-5ms 不可接受。
+      禁用 stat-based read-through（每次 get 先 stat mtime）：SD 卡 stat 1-5ms 抵销 P95 预算 + 引入 ADR-0008 D-1 wall-clock 灰区。
+      禁用启动期 preload 全部 body：letter-data autoload _ready 已有 ADR-0002 D-3 ≤ 125 ms 时序契约（2026-05-18 amendment），preload 25 letter × 16ms 冷读 = 400ms 直接破契约。
+    adr: docs/architecture/adr-0011-content-i18n-pipeline.md
+    reason: "ADR-0011 D-2 锁：永久缓存策略以 ≤100KB 内存换 P95 确定性。25 letter × ≤1KB md + 12 resident × 3 section × ≤1KB ≈ 100KB 远低于 ADR-0001 2GB ceiling 的 0.005%；MVP 中文 only 不存在 locale 切换抖动场景；release build 永不释放（OS.is_debug_build 守卫的 reload_*() 是唯一释放路径）。Pillar 1 温柔接住失败要求'游戏不卡顿'，永久缓存让首次访问外的所有访问 ≤ 0.1ms。"
+    cache_lifetime: "autoload 生命期（游戏退出才释放）；release build 内永不清理"
+    cache_capacity_upper_bound: "MVP: 25 letter × ≤1KB + 12 resident × 3 section × ≤1KB ≈ 100KB；Beta 多语言扩展时按 locale 维度倍增（zh+en = 200KB 仍可忽略）"
+    enforcement: "godot-specialist code review checklist + tests/unit/letter_data/test_body_text_cache_lifecycle.gd（断言 cache 命中 ≤ 0.1ms / dev clear 后下次 get 重读 / runtime per_letter_state 引用不变）"
+    referenced_by:
+      - docs/architecture/adr-0011-content-i18n-pipeline.md
+      - docs/architecture/adr-0001-save-load-end-to-end-budget.md   # body-text first-load 子预算挂入
+      - design/gdd/letter-data-system.md      # § 1 按需加载 + Edge L432
+      - design/gdd/resident-profile.md        # § 1 同形 + Edge L470
+    added: 2026-05-17
+    revised: ""
+
+  - purpose: i18n_key_resolution_via_translation_server
+    status: active
+    api: |
+      调用方 (UI / writer-facing 字段读取):
+        var subject := tr(some_resource.subject_key)   # Godot built-in TranslationServer
+      Locale 切换 (Beta 阶段):
+        TranslationServer.set_locale("en")              # 重读 .po 不需要 reload_*()，但 body .md 路径派生需重新 get_body_text
+      Build-time guard:
+        tools/check_i18n_keys.gd 加载所有 .tres → 列举 i18n_key 字段 → tr(key) ≠ key 否则 reject build (R-LINT-CI-017)
+    not: |
+      禁用自建 I18nService autoload 包装层：违反 ADR-0002 D-1 + forbidden_pattern extra_autoload_without_adr；多一层抽象与 4.5 live translation preview 编辑器特性（直连 TranslationServer 才能展示）冲突。
+      禁用运行时 missing-key 美化（如 fallback 字符串 "[未翻译]"）：missing key 应在 build time 阻断（R-LINT-CI-017）而非 runtime 掩盖；玩家永不应见 "[未翻译]" 或原始 key "letter_01_subject"。
+      禁用 CSV plural form (4.5+) 替代 .po：MVP 中文 only 无 plural 场景；写作者已熟悉 .po + Inner Monologue 草稿管线 (external editor) 与 .po 兼容更好；4.5 是 MEDIUM 风险无需强行押注。
+    adr: docs/architecture/adr-0011-content-i18n-pipeline.md
+    reason: "ADR-0011 D-2 + D-4 锁：直连 TranslationServer 是 Godot 4.6 idiomatic 路径（TranslationServer.translate / set_locale 4.0 GA 稳定）；missing-key 由 build-time R-LINT-CI-017 全量阻断 → runtime 永不显示原始 key；不引入包装层节省一层抽象 + 利用 4.5 live preview 编辑器特性。"
+    missing_key_policy: "build-time reject（R-LINT-CI-017）；runtime 永不应进入 missing-key 路径"
+    referenced_by:
+      - docs/architecture/adr-0011-content-i18n-pipeline.md
+      - docs/architecture/adr-0007-editor-validation-ci-lint.md     # R-LINT-CI-017 挂入
+      - design/gdd/letter-data-system.md      # § 1 i18n_key
+      - design/gdd/resident-profile.md        # § 1 i18n_key
+    added: 2026-05-17
+    revised: ""
+
+  - purpose: time_scale_user_profile_persistence
+    status: active
+    api: "ConfigFile.load/save (user://settings.cfg, section=[time_calendar], key=time_scale)"
+    not: "TimeCalendarSaveData root field / 任意 game save 字段"
+    adr: docs/architecture/adr-0012-time-calendar-charter.md
+    reason: "time_scale 是 user profile 级偏好（accessibility 联动），跨档继承；放进 SaveData 会破坏 ADR-0006 D-1 single writer + 强迫玩家每档重设偏好（违 GDD AC line 1033）"
+    referenced_by:
+      - docs/architecture/adr-0012-time-calendar-charter.md
+      - design/gdd/time-calendar.md          # AC line 1031-1033 / Player-Exposed Knobs line 907
+    added: 2026-05-18
+
+  - purpose: hour_tick_phase_changed_lag_coalesce
+    status: active
+    api: "DayManager._detect_phase_and_hour_transitions() — 单帧仅 emit hour_tick(latest) + phase_changed(prev, curr) 单 pair"
+    not: "按真实跨界全部 emit（hour_tick(10) -> hour_tick(11) 顺序 + phase_changed 多 pair）"
+    adr: docs/architecture/adr-0012-time-calendar-charter.md
+    reason: "lag-spike 卡顿后 LUT 关键帧快速闪动 + Audio 多次 bank 切换 是可感知抽搐；Pillar 1 温柔违反；少数严格关键帧需求由订阅者自己采样 in_game_seconds 实现"
+    referenced_by:
+      - docs/architecture/adr-0012-time-calendar-charter.md
+      - design/gdd/time-calendar.md          # Rule 4 line 787 设计层 coalesce 锁
+    added: 2026-05-18
+
+  - purpose: reset_to_day_one_caller_guard
+    status: active
+    api: "DayManager.reset_to_day_one() + get_stack() 检测调用栈 (仅 SaveSystem.start_new_game / _handle_corrupted_save_recovery 合法)"
+    not: "公开任意路径调用 / 菜单按钮直调"
+    adr: docs/architecture/adr-0012-time-calendar-charter.md
+    reason: "reset_to_day_one() 是 5 字段 batch 写入路径（违 ADR-0006 D-1 mutator 模式的例外）；任意路径直调可能在游戏进行中误清零；caller guard via get_stack() + push_warning 双锁"
+    referenced_by:
+      - docs/architecture/adr-0012-time-calendar-charter.md
+      - design/gdd/time-calendar.md          # AC line 1031 new-game 入口
+    added: 2026-05-18
+
+  - purpose: ui_screen_base_class
+    status: active
+    api: FocusRouter (extends Control — P1 UI Framework, ADR-0013 D-2)
+    not: extends Control directly for any UI screen
+    adr: docs/architecture/adr-0013-ui-architecture-accessibility.md
+    reason: "FocusRouter 自动订阅 F8.focus_mode_changed + 递归设置 Control.focus_mode；直接 extends Control 会遗漏 dual-focus 切换，keyboard/gamepad 导航失效"
+    referenced_by:
+      - docs/architecture/adr-0013-ui-architecture-accessibility.md
+    added: 2026-05-18
+
+  - purpose: ui_scaling_implementation
+    status: active
+    api: ThemeLoader.load_theme(screen_name, ThemeVariant) — 3 套预生成 Theme .tres (SCALE_75/100/150)
+    not: "Theme.set_font_size() 运行时修改 / CanvasLayer.scale 全局缩放"
+    adr: docs/architecture/adr-0013-ui-architecture-accessibility.md
+    reason: "(1) 运行时 Theme 修改触发所有引用 Control 递归重绘，性能不可预测；(2) CanvasLayer.scale 对 Container minimum_size 不同步，Steam Deck 7\" 实机产生 1px 布局偏差"
+    referenced_by:
+      - docs/architecture/adr-0013-ui-architecture-accessibility.md
+    added: 2026-05-18
+
+  - purpose: 2d_warm_glow_implementation
+    status: active
+    api: PointLight2D + CanvasModulate + Tween (ADR-0014 D-1 双层 2D 光照架构)
+    not: "WorldEnvironment.glow_* + rendering/2d/hdr_mode (3D Forward+ 后处理对 2D 层无效，启用 2D HDR mode 在 Steam Deck SteamOS 兼容风险 + VRAM ≤ 2GB 超预算)"
+    adr: docs/architecture/adr-0014-2d-warm-glow.md
+    reason: "(1) 项目 2D 像素游戏，WorldEnvironment 3D glow 不直接作用于 2D 精灵；(2) Godot 4.6 glow 在 tonemapping 之前 + screen blend，跨平台一致性风险（D3D12 Windows vs Vulkan Steam Deck）；(3) 2D HDR mode VRAM double-precision framebuffer 超 ≤2GB 预算；(4) PointLight2D + CanvasModulate 4.0+ stable 0 post-cutoff API 风险"
+    requirements:
+      - "全 warm-glow PointLight2D 共享 radial_warm_glow.png 纹理（启用 Godot 4.6 批渲染）"
+      - "shadow_enabled = false 默认（消除 shadow map render pass）"
+      - "每场景 PointLight2D 上限 8 个（draw call 预算 ≤ 500）"
+      - "软衰减纹理 2-3× 精灵尺寸（pixel art halo bleed 标准）"
+    referenced_by:
+      - docs/architecture/adr-0014-2d-warm-glow.md
+      - design/art/art-bible.md  # Visual Identity Anchor "Everything Must Glow"
+    added: 2026-05-18
+
+# Example:
+#
+# api_decisions:
+#   - purpose: physics_raycast
+#     status: active
+#     api: PhysicsServer3D.space_get_direct_state()
+#     not: RayCast3D node     # explicitly banned for this purpose
+#     adr: docs/architecture/adr-0002-physics-architecture.md
+#     reason: "Direct server calls avoid per-frame node overhead; 3× faster in profiling"
+#     referenced_by:
+#       - docs/architecture/adr-0002-physics-architecture.md
+#       - docs/architecture/adr-0003-combat-system.md
+#     added: 2026-03-26
+#     revised: ""
+
+
+# ─── FORBIDDEN PATTERNS ──────────────────────────────────────────────────────
+# Architecture anti-patterns explicitly banned by accepted ADRs.
+# When writing a new ADR, check this list — if the proposed approach matches
+# a forbidden pattern, it must be reworked before the ADR can be Accepted.
+#
+# Register a pattern when an ADR explicitly bans it AND other ADRs might
+# unknowingly use it (i.e., it's a tempting but wrong approach for this project).
+
+forbidden_patterns:
+  - pattern: legacy_call_deferred_string_signal_form
+    status: active
+    description: "禁用 call_deferred(\"emit_signal\", \"<signal_name>\", args) 字符串信号名形式。使用类型安全的 signal.emit.call_deferred(args) 替代。"
+    why: "Godot 4.5+ 官方推荐 signal-typed 调用；字符串信号名拼写错误只能运行期发现，IDE 无补全，破坏静态类型检查链路。"
+    adr: docs/architecture/adr-0001-save-load-end-to-end-budget.md
+    added: 2026-05-16
+
+  - pattern: fire_and_forget_worker_task_without_exit_wait
+    status: active
+    description: "向 WorkerThreadPool.add_task 派发任务后，task_id 必须保留；SaveSystem._exit_tree() 与 NOTIFICATION_WM_CLOSE_REQUEST 内必须 WorkerThreadPool.wait_for_task_completion(task_id)。"
+    why: "未等待的 task 在 SaveSystem 析构后回调 Callable 指向已释放对象，触发崩溃或静默丢失结果（ADR-0001 R-1）。"
+    adr: docs/architecture/adr-0001-save-load-end-to-end-budget.md
+    added: 2026-05-16
+
+  - pattern: plain_connect_for_priority_bus_signals
+    status: active
+    description: "对 DayManager / SceneManager 已 priority 化的 signal（day_started / day_ended / season_started / season_ended / walk_home_completed / location_loaded / scene_changed / transition_started / transition_completed / dialogue_entered / dialogue_exited / residual_state_entered）禁用 plain Godot `signal.connect()` 订阅；必须用 `register_priority_listener(signal_name, callable, ListenerPriority.X)`。对 `hour_tick` plain `.connect()` 直接无效（opt-in 白名单外）。"
+    why: "plain `.connect()` 触发顺序由 autoload 加载顺序与订阅注册顺序隐式决定；任意 project.godot 文件序列调整 / hot reload / test harness 注入都会无声破坏 5 GDD 锁定的帧序契约（letter-data L1 必须先 / SaveSystem 必须后）。priority API 让顺序成为代码中可读的常量，违例可在 unit test 显式断言。"
+    adr: docs/architecture/adr-0003-priority-listener-bus.md
+    exceptions:
+      - "`phase_changed(from, to)` 是普通 Godot signal（D4 锁明确允许 plain .connect()），不在此禁用列表"
+      - "调用方明确声明 '不在意顺序' 且签字接受 fallback 行为时可豁免 —— 此豁免必须在调用方 ADR 中显式记录"
+    added: 2026-05-17
+
+  - pattern: migrator_step_with_side_effects
+    status: active
+    description: "Save schema migrator step（任何把 v_n sub-Resource 推升到 v_{n+1} 的函数）禁止：(1) 持 self / 实例方法形式（必须 static func）；(2) mutate input 参数（必须返回 new instance）；(3) emit signal / 写文件 / 读其它系统状态 / push_warning / 触发任何全局副作用；(4) 依赖时间或随机性（必须确定性）。"
+    why: "ADR-0004 D-4 锁定 migrator 链失败语义为 idempotent + immutable + all-or-nothing 顶层原子。任何副作用都会在多跳链中段失败时留下半迁移状态，破坏'存档要么完整迁移、要么完整回滚'的玩家可感知契约（save-load Q-MIG-1）。idempotent 让连续调用 2 次结果 == 1 次结果，使 multi-hop 失败重试无副作用。"
+    adr: docs/architecture/adr-0004-save-schema-version-alias.md
+    examples_of_violation:
+      - "func migrate(self, input): input.field = ... return input  # 实例方法 + mutate input"
+      - "static func migrate_v1_to_v2(input): SignalBus.schema_migrated.emit(); return ...  # 副作用 emit"
+      - "static func migrate(input): var t := Time.get_unix_time_from_system(); return ...  # 时间依赖破坏确定性"
+      - "static func migrate(input): input.added_field = 0; return input  # mutate input 而非 new"
+    correct_form: |
+      static func migrate_v_n_to_v_n_plus_1(input: SubResource) -> SubResource:
+          var output := SubResource.new()
+          # 字段映射 + 默认值填充（不读 input.field 之外的任何状态）
+          output.version = <n+1>
+          return output
+    enforcement: "godot-specialist code review checklist + tests/unit/save_load/test_migrator_idempotent.gd（连续调用 2 次 == 1 次结果）"
+    added: 2026-05-17
+
+  - pattern: main_thread_save_sleep
+    status: active
+    description: "SaveSystem 文件内（save_system.gd 及其 helper）禁止使用 OS.delay_msec / OS.delay_usec / 任何阻塞主线程的 sleep / `await OS.delay_*`。所有需要等待的场景必须用 SceneTree.create_timer(seconds).timeout（不堵主线程，玩家其他交互保持 60 FPS）。"
+    why: "ADR-0001 主线程同步阶段 5.0 ms 硬上限是不可放宽合同；任何 sleep ≥ 1 ms 就直接破预算 + 60 FPS 帧率（50ms sleep = 3 帧黑屏）。Pillar 1 温柔接住失败的"温柔"包括"游戏不卡顿"。"
+    adr: docs/architecture/adr-0005-atomic-write-backup-quarantine.md
+    correct_form: "await get_tree().create_timer(0.05).timeout  # SceneTree timer，不堵主线程"
+    enforcement: "grep `OS\\.delay_` in src/save_system/ → reject；godot-specialist code review checklist (V-7 锁)"
+    added: 2026-05-17
+
+  - pattern: dir_access_error_as_bool
+    status: active
+    description: "DirAccess 静态方法 (rename_absolute / remove_absolute / make_dir_recursive_absolute / copy_absolute / dir_exists_absolute except dir_exists_absolute is bool) 返回 Error enum (OK=0，非零为各 ERR_*)，禁止当 bool 用 — `if not result:` 在 OK=0 时会错误进入失败分支，`if result:` 在 OK=0 时会错误跳过失败分支，导致分支倒置。必须 `if X != OK` / `if X == OK` 显式比较。"
+    why: "godot-gdscript-specialist 对 ADR-0005 V-A 验证抓到的真 BLOCKING 陷阱：ADR-0001 R-1 单实例守门已踩过同款 Error/bool 类型混淆。Error enum OK=0 的设计在 GDScript 中与 truthy/falsy 直觉相反 — 0 是 falsy，但 0 含义是 \"OK\"。任何 PR 复发同款误读会让 atomic write 在 rename 实际成功时错走重试分支、在 rename 实际失败时错报 SaveResult.OK。"
+    adr: docs/architecture/adr-0005-atomic-write-backup-quarantine.md
+    examples_of_violation:
+      - "if not DirAccess.rename_absolute(src, dst): retry()  # OK=0 时 not 0 = true，rename 成功反走重试"
+      - "if DirAccess.remove_absolute(p): log(\"removed\")  # OK=0 时 if 0 = false，remove 成功反不 log"
+      - "var ok := DirAccess.rename_absolute(...); if ok: ...  # 把 Error 命名为 ok 误导后续 reader"
+    correct_form: |
+      var rename_err: Error = DirAccess.rename_absolute(src, dst)
+      if rename_err != OK:
+          # 失败路径
+      else:
+          # 成功路径
+    exceptions:
+      - "`DirAccess.dir_exists_absolute(path)` 返回 bool（非 Error），允许直接 if 判定 — 这是 DirAccess 静态方法中唯一返 bool 的"
+    enforcement: "grep `if not .*\\.rename_absolute\\|if not .*\\.remove_absolute\\|if not .*\\.make_dir_recursive_absolute` → reject；godot-specialist code review checklist (V-7 锁)"
+    added: 2026-05-17
+
+  - pattern: non_canonical_quarantine_path
+    status: active
+    description: "禁止任何除 SaveSystem.quarantine_current_save() 函数体内的代码访问 user://save/quarantine/ 路径。包括但不限于：load_latest() 不读 quarantine；has_valid_save() 不探测 quarantine；任何场景节点 / NPC / UI 元素不读写 quarantine；dev console reload_resources() 不重载 quarantine 内文件。"
+    why: "ADR-0005 D-4 锁 quarantine 永久保留 + 玩家不可感知 + 6 QuarantineReason 全部走单一函数；save-load AC-6.7/6.8 BLOCKING 测试。任何旁路访问会破坏「玩家点 [新游戏] 后旧档安全保留、永不被自动读出」的 Pillar 1 契约（旧档绝不静默覆盖）。"
+    adr: docs/architecture/adr-0005-atomic-write-backup-quarantine.md
+    enforcement: "grep `user://save/quarantine` 在非 quarantine_current_save 函数体外出现 → reject；godot-specialist code review checklist (V-7 锁) + tests/unit/save_load/test_quarantine_isolation.gd 自动断言"
+    exceptions:
+      - "测试代码（tests/）允许直接访问 quarantine/ 路径以验证 D-4 rename-not-copy + 永久保留语义"
+      - "玩家手动从文件管理器恢复 quarantine 文件到 main.res 是 Q-RECOVER-1 范围（本 ADR 不涉及；MVP 仅文件管理器路径）"
+    added: 2026-05-17
+
+  - pattern: extra_autoload_without_adr
+    status: active
+    description: "禁止在 project.godot [autoload] section 添加任何不在 ADR-0002 D-1 表（DayManager / SceneManager / LetterDataSystem / ResidentProfile / SaveSystem / InputAbstraction / GameFlow，恰 7 项；2026-05-18 amendment 由 6 → 7）中的 autoload，除非伴随新 ADR 显式扩展 ADR-0002 D-1 表 + 满足 ADR-0002 D-6 接入流程 7 项门槛。"
+    why: "额外 autoload 会：(1) 静默破坏 ADR-0002 D-3 启动期 ≤ 125 ms 时序契约（额外 _ready 占启动预算）；(2) 静默破坏 D-2 偏序（如插在 SaveSystem 之前会让 SaveSystem._ready 看到错误的就位状态）；(3) 可能被误认为 stateful 而跳过 ADR-0004 D-6 接入门槛 10 项（双锚 version + 5 步 alias + tier 申报缺失会让 schema migration 静默失效）；(4) 第三方 plugin autoload 进 release build 是 surface-area 风险（如未审计的代码意外读 user:// 路径破坏 ADR-0005 D-4 quarantine 隔离）。"
+    adr: docs/architecture/adr-0002-autoload-load-order.md
+    examples_of_violation:
+      - "PR 加 `[autoload]` entry 引入第三方 plugin（如 Phantom Camera / Beehave）autoload 而无新 ADR"
+      - "Sprint 加 `WeatherSystem` autoload 但未跑 ADR-0004 D-6 + ADR-0002 D-6 双重接入流程"
+      - "Dev 工具 `DebugConsole` autoload 进 release build（应放在 dev_only autoload group，由 export preset 控制）"
+    enforcement: "tests/unit/setup/test_autoload_order.gd（GUT）启动期断言 REQUIRED_AUTOLOADS 列表精确匹配；任何额外 entry 直接 fail；godot-specialist code review checklist (ADR-0002 V-4 锁)"
+    exceptions:
+      - "GUT / gdUnit4 等 dev-only test framework 引入的 autoload 在 dev build flag 下白名单豁免（不进 release export，D-1 唯一性硬契约仅约束 release build）"
+      - "Godot 编辑器 EditorPlugin 注册的 autoload 仅在 editor process 存在，不进 game runtime — 不受本规则约束"
+    added: 2026-05-17
+
+  - pattern: await_in_autoload_ready
+    status: active
+    description: "禁止在任何 autoload 类的 _ready() 函数内使用 `await`（包括 await signal / await create_timer / await get_tree().process_frame 等任意 await 形式）。autoload _ready() 必须同步执行完毕。"
+    why: "Godot 4.6 autoload 入树是引擎主循环 boot 阶段的同步串行流程：当 autoload N 的 _ready() 内 await 时，函数协程挂起，但引擎立刻继续 add_child autoload N+1 并触发其 _ready() — 不会阻塞等待协程恢复。结果：autoload N+1 的 _ready() 在 autoload N 的真实就位状态之前执行，破坏 ADR-0002 D-2 偏序硬契约（如 SaveSystem._ready 在 LetterDataSystem 真实就位前调 deserialize → sub-Resource class 未注册 → 类型解析失败）。godot-gdscript-specialist 已验证此行为在 4.0–4.6 全程稳定。"
+    adr: docs/architecture/adr-0002-autoload-load-order.md
+    examples_of_violation:
+      - "func _ready(): var data = await load_letters_async(); _alias_map = build_alias_map(data)  # autoload N+1 看到空 alias_map"
+      - "func _ready(): await get_tree().process_frame; register_priority_listener(...)  # autoload N+1 已 _ready 并 emit day_started 后才注册"
+      - "func _ready(): for letter in letters: await letter.preload_async()  # 所有后续 autoload 在 letter 加载完成前已就位"
+    correct_form: |
+      # 同步加载（_ready 内）
+      func _ready() -> void:
+          _alias_map = build_alias_map_sync()  # 同步构建
+          DayManager.unregister_priority_listener("day_started", _on_day_started)
+          DayManager.register_priority_listener("day_started", _on_day_started, ListenerPriority.HIGHEST)
+          _ready_timestamp = Time.get_ticks_usec()
+
+      # 异步初始化（在 _ready 之后由 GameFlow 触发；不属于 autoload boot 阶段）
+      func init_async_after_boot() -> void:
+          await load_optional_resources_async()  # 这里 await 合法，autoload 已就位
+    enforcement: "tests/unit/setup/test_autoload_no_await_in_ready.gd（GUT）—— 用 reflection 扫描所有 autoload 的 _ready 函数体源码，grep `await ` → reject；godot-specialist code review checklist (ADR-0002 V-4 锁)"
+    exceptions:
+      - "_ready 之外的 autoload 方法（如 GameFlow.show_main_menu / SaveSystem.save_now）允许 await — 本规则仅约束 _ready"
+      - "如未来出现真正必须异步的 autoload 启动逻辑（罕见），需新 ADR 评估并提供等价的同步前置 + 异步后置二段式方案，不能直接 await in _ready"
+    added: 2026-05-17
+
+  - pattern: external_state_setter
+    status: active
+    description: "禁止任何 owner 之外的代码直接赋值 owner 的 internal state 字段（包括 `_` prefix 字段、Dictionary index 写、反射 set）。任何外部 state 写入必须走 owner 的行为命令式 mutator（D-2）；持久化反向写入仅允许 SaveSystem.deserialize / reset_to_initial 路径（D-3 single_writer_path_through_save_system）。"
+    why: "ADR-0006 D-1 + D-2 锁 state 身份是唯一的；多点写入 = 身份取消 → Pillar 5 破。GDScript 没有 private 关键字，` `_` prefix 仅是命名约定，工程层强制必须靠静态 grep + godot-specialist code review。"
+    adr: docs/architecture/adr-0006-state-ownership-charter.md
+    examples_of_violation:
+      - "DayManager._current_day = 5  # 外部直接赋值 owner internal state"
+      - "LetterDataSystem._letter_states[id].state = LetterState.DELIVERED  # Dictionary index 写"
+      - "ResidentProfile.set(\"_resident_data\", new_dict)  # 反射写"
+      - "func mutate_external(): SaveSystem._async_in_flight = false  # 外部修改 owner SM 状态"
+    correct_form: |
+      # 正确：行为命令式 mutator
+      DayManager.advance_day()
+      LetterDataSystem.letter_delivered(id)
+      ResidentProfile.mark_left(id)
+
+      # 正确：dev console 豁免（D-6，仅 dev build）
+      func debug_force_day(day):
+          if not OS.is_debug_build(): return
+          DayManager._current_day = day
+    enforcement: "tests/unit/setup/test_no_external_state_setter.gd（GUT）— grep src/**/*.gd（不含 src/save_system/, src/dev_console/, tests/）匹配 `<Owner>\\._<field>\\s*=\\s*` 写入 → reject；godot-specialist code review checklist (ADR-0006 V-7 锁)"
+    exceptions:
+      - "Owner 自身代码（如 DayManager 内部方法写 _current_day）不受此规则约束"
+      - "SaveSystem.deserialize / reset_to_initial 路径（D-3 唯一例外）"
+      - "dev console / debug_*.gd（D-6 豁免，OS.is_debug_build() 守门）"
+      - "GUT test 代码（tests/）允许直接构造 owner state 用于测试 fixture"
+    added: 2026-05-17
+
+  - pattern: polling_owner_internal_field
+    status: active
+    description: "禁止下游系统读 owner 的 `_` prefix internal 字段或反射读 internal — 必须改用 owner 暴露的 read-only public API（D-2）：直读 getter property / 公开方法 query / register_priority_listener / deep copy 批量查询（D-4 4 种允许模式）。"
+    why: "polling owner internal field 绕过 D-2 read-only API + 破坏 ADR-0003 priority listener API 约定（state 变化必须经 emit signal 通知，下游不应轮询）。Internal 字段命名（`_` prefix）的 schema 是 owner 私有的，可能在 sprint 间重构（如 LetterDataSystem._letter_states 重命名为 _letters）— 任何 polling 的下游会静默 broken。"
+    adr: docs/architecture/adr-0006-state-ownership-charter.md
+    examples_of_violation:
+      - "func _process(_delta): if DayManager._current_phase == DayPhase.NIGHT: ...  # polling internal"
+      - "var phase = DayManager.get(\"_current_phase\")  # 反射读 internal"
+      - "for letter_id in LetterDataSystem._letter_states.keys(): ...  # 直接遍历 internal Dictionary"
+    correct_form: |
+      # 正确 Mode 1: 直读 read-only property
+      if DayManager.current_phase == DayPhase.NIGHT: ...
+
+      # 正确 Mode 2: 公开方法 query
+      if LetterDataSystem.is_delivered(id): ...
+
+      # 正确 Mode 3: register_priority_listener (有变化通知需求时)
+      DayManager.register_priority_listener("phase_changed", _on_phase_changed, ListenerPriority.NORMAL)
+
+      # 正确 Mode 4: deep copy 批量查询 (dev tool / debug overlay)
+      var all_states := LetterDataSystem.get_all_letter_states_copy()
+    enforcement: "tests/unit/setup/test_no_polling_owner_internal.gd — grep src/**/*.gd（不含 src/<owner_module>/）匹配 `<Owner>\\._\\w+` 读访问 OR `<Owner>\\.get\\(\"_` 反射 → reject；godot-specialist code review checklist"
+    exceptions:
+      - "Owner 自身代码读自己的 internal 字段不受约束"
+      - "GUT test 代码（tests/）"
+      - "dev console / debug_*.gd（D-6）"
+    added: 2026-05-17
+
+  - pattern: residual_state_mutation
+    status: active
+    description: "禁止在 DayManager.is_residual = true（Season.residual 子态）下调用任何 owner 的 mutator API。所有 owner 的 mutator 必须含 D-5 residual 守门 first line：`if DayManager.is_residual: push_warning(...); return`（silent no-op 不抛异常）。read-only public API 在 residual 下正常工作（玩家可浏览 letter / 查看 resident / 看日历）。"
+    why: "ADR-0006 D-5 project-wide charter — Pillar 5 「家会记住」要求 residual 是凭吊而非延续，整个 owner 集合（不仅 letter-data + resident-profile）必须在 residual 下冻结 state。letter-data §L650 + resident-profile §L674 已有同形合同；本 pattern 推广到全 owner（DayManager / SceneManager / SaveSystem）。"
+    adr: docs/architecture/adr-0006-state-ownership-charter.md
+    examples_of_violation:
+      - "func advance_day(): _current_day += 1  # 缺 residual 守门"
+      - "func transition_to(loc): _current_location_id = loc  # 缺 residual 守门"
+      - "func save_now(): ... return _do_save()  # 缺 residual 守门 — save-load Rule 9.2 已锁但本 pattern 是 charter 等同声明"
+    correct_form: |
+      func advance_day() -> void:
+          # D-5 residual 守门 (charter)
+          if _is_residual:
+              push_warning("[DayManager] advance_day rejected in residual state")
+              return  # silent no-op 不抛异常
+          _current_day += 1
+          day_started.emit.call_deferred()
+
+      func letter_delivered(id: StringName) -> void:
+          if DayManager.is_residual:
+              push_warning("[LetterDataSystem] letter_delivered rejected in residual state: %s" % id)
+              return
+          _letter_states[id].state = LetterState.DELIVERED
+          letter_state_changed.emit(id, LetterState.DELIVERED)
+    enforcement: "tests/unit/<system>/test_residual_write_deny.gd（每个 owner 一个） — letter-data §L650 + resident-profile §L674 已存在；本 charter 推广到 DayManager / SceneManager / SaveSystem 各加一个；godot-specialist code review checklist 卡：所有 mutator first line 必须是 residual 守门"
+    exceptions:
+      - "Read-only public API 在 residual 下正常工作（getter property / get_xxx / is_xxx 不受约束）"
+      - "dev console / debug_*.gd（D-6 豁免，QA 需测试 residual 内的所有路径）"
+      - "SaveSystem.quarantine_current_save 在 residual 下允许（save-load AC-9.7 — debug_force_quarantine 不被 9.2 守门拦）"
+    added: 2026-05-17
+
+  - pattern: user_save_path_outside_save_system
+    status: active
+    description: "非 src/save_system/ 目录下的任何 .gd 文件禁止出现 `user://save` 字面量（含拼接、变量赋值、字符串模板）。所有存档路径必须通过 SaveSystem 公开 API 间接访问，禁止任何场景节点 / 系统自行 FileAccess.open(user://save/...)。"
+    why: "ADR-0007 R-LINT-CI-008 + save-load Rule 7.4 锁：存档目录写权限专属 SaveSystem，旁路写入会绕过 atomic write + N=3 backup + quarantine 三层保护，玩家看到的存档可能突然损坏或不一致（破坏 Pillar 1 温柔接住失败）。"
+    adr: docs/architecture/adr-0007-editor-validation-ci-lint.md
+    enforcement: "GitHub Actions grep job: `grep -rn 'user://save' src/ --include='*.gd' | grep -v '^src/save_system/'` → 任一命中 reject"
+    added: 2026-05-17
+
+  - pattern: debug_api_release_leak
+    status: active
+    description: "任何函数名以 `debug_` 开头（含 reload_resources / dev_dump_now / debug_inject_fail / debug_corrupt_main_res / debug_force_quarantine / debug_print_state 等）必须在函数体首行用 `if not OS.is_debug_build(): return` 守卫；release build 不允许任何 debug_ 路径可达。"
+    why: "ADR-0007 R-LINT-CI-005 + save-load D-6 锁：dev-only API 残留到 release 会让玩家通过控制台 / mod 触发存档破坏、强制 quarantine 等危险路径。release 构建中 debug_ 函数应被守卫早返回，最理想是源码层剥离。"
+    adr: docs/architecture/adr-0007-editor-validation-ci-lint.md
+    enforcement: "lint_runner.gd: AST 扫所有 `func debug_*`，确认首语句为 `if not OS.is_debug_build(): return`，未守卫则 reject"
+    added: 2026-05-17
+
+  - pattern: scene_tree_call_in_worker_thread
+    status: active
+    description: "在 `_async_*` 命名约定的工作线程函数体内禁止调用 `get_tree()`、`get_node()`、`SceneTree.*` 静态方法；线程不安全 API（任何需要 main thread 访问的节点操作）必须经 `call_deferred` 派发回主线程。"
+    why: "ADR-0007 R-LINT-CI-014 + save-load L729 锁：工作线程 SceneTree 访问触发线程崩溃 / 静默丢失结果，玩家在自动保存或后台加载时游戏直接闪退（破坏 Pillar 1）。命名约定 `_async_*` 已是显式契约，违例必属代码错误。"
+    adr: docs/architecture/adr-0007-editor-validation-ci-lint.md
+    enforcement: "lint_runner.gd: AST 扫所有 `func _async_*` 函数体，含 `get_tree(` / `get_node(` 文字 → reject"
+    added: 2026-05-17
+
+  - pattern: gameplay_state_rng
+    status: active
+    description: "gameplay-state 写入路径（src/gameplay/**.gd 及任何会进入 SaveData root 的字段推导链）禁止调用 RNG 函数：`randf()` / `randi()` / `randf_range()` / `randi_range()` / `RandomNumberGenerator.*` / 任何 random API。视觉抖动 / 镜头摇晃 / 粒子（不入档）豁免；写作期 dev tool / placeholder generator（EditorPlugin 上下文）豁免。"
+    why: "ADR-0008 D-1 锁：项目 Pillar『家会记住你替它记住的一切』+『温柔接住失败』明确拒绝随机性 — 这不是技术选择，是设计选择。任何 gameplay-state RNG 都会破坏 N=5 SHA-256 重放（H_1..H_5 不等），且让玩家相同输入产生不同结果，违反『记住』语义。"
+    adr: docs/architecture/adr-0008-determinism-charter.md
+    examples_of_violation:
+      - "func compute_recipient_for_letter(): return _residents[randi() % _residents.size()]"
+      - "func _on_letter_delivered(id): self._mood_offset = randf_range(-0.1, 0.1)"
+      - "var rng := RandomNumberGenerator.new(); rng.seed = 42; ...  # 即便有 seed 也禁（D-1 不留 SeededRNG 抽象口子）"
+    correct_form: |
+      # 正确：用 deterministic input 替代
+      func compute_recipient_for_letter(letter: LetterResource):
+          return letter.recipient_id  # 写作者明示
+
+      # 正确：视觉抖动豁免（不入档）
+      func _on_camera_shake():
+          camera.offset.x = randf_range(-2, 2)  # 视觉层 OK
+    enforcement: "ADR-0007 D-2 R-DET-001（待微修订注册）：grep `randf\\|randi\\|RandomNumberGenerator\\|\\.random` 在 src/gameplay/**.gd 与 src/core/{day_manager,scene_manager,letter_data,resident_data,save_system}/**.gd → reject；exempt src/visual/**.gd / src/audio/**.gd / tools/dev/**.gd"
+    exceptions:
+      - "src/visual/**.gd / src/audio/**.gd（视觉 / 音效层不入档）"
+      - "tools/dev/**.gd / EditorPlugin（写作期 placeholder 生成）"
+      - "src/perf/**.gd 性能 harness 抽样（不入 SaveData）"
+    added: 2026-05-17
+
+  - pattern: wall_clock_in_gameplay_formula
+    status: active
+    description: "gameplay 公式 / state 写入路径禁止读 wall-clock 时间：`Time.get_datetime_dict_from_system()` / `Time.get_unix_time_from_system()` / `Time.get_date_dict_from_system()` / `Time.get_time_dict_from_system()` / `OS.get_system_time_secs()` / `OS.get_system_time_msecs()`。所有时间读取必须来自 `DayManager.in_game_seconds` / `DayManager.current_day` / `DayManager.current_phase` 等受 time_scale 缩放与冻结条件控制的游戏内时间源。"
+    why: "ADR-0008 D-1 锁：wall-clock 让 letter L1/L2/L3 仲裁结果依赖玩家系统时钟 → SHA-256 重放在不同机器 / 不同时区 / 跨夏令时崩塌。letter-data §L385 已明示『delivered_at_timestamp 由 DayManager 在 letter_delivered 信号触发瞬间快照』锁源；任何对 wall-clock 的依赖会让该字段在重放时取到不同值。"
+    adr: docs/architecture/adr-0008-determinism-charter.md
+    examples_of_violation:
+      - "letter.delivered_at_real_time = Time.get_unix_time_from_system()  # 入档字段读 wall-clock"
+      - "func is_late_night(): return Time.get_datetime_dict_from_system().hour >= 22  # gameplay 判定读系统时间"
+      - "save_data.last_save_real_time = OS.get_system_time_secs()  # SaveData 字段读 wall-clock"
+    correct_form: |
+      # 正确：用 DayManager.in_game_seconds
+      letter.delivered_at_timestamp = DayManager.in_game_seconds
+
+      # 正确：用 DayManager.current_phase 判定时段
+      func is_late_night(): return DayManager.current_phase == DayPhase.LATE_NIGHT
+    enforcement: "ADR-0007 D-2 R-DET-002（待微修订注册）：grep `Time\\.get_datetime\\|Time\\.get_unix_time\\|Time\\.get_date_dict\\|Time\\.get_time_dict\\|OS\\.get_system_time` 在 src/gameplay/**.gd 与 src/core/{day_manager,scene_manager,letter_data,resident_data,save_system}/**.gd → reject"
+    exceptions:
+      - "src/diagnostics/**.gd 崩溃日志 / telemetry 时间戳（不入 SaveData）"
+      - "tools/ci/**.gd 测试报告时间戳（CI 输出层）"
+      - "save 文件名时间戳（save_2026-05-17.tres 之类，仅 metadata 不入 deserialize 路径）"
+    added: 2026-05-17
+
+  - pattern: ticks_msec_in_gameplay_formula
+    status: active
+    description: "gameplay 公式 / state 写入路径禁止读引擎 ticks 计数：`Time.get_ticks_msec()` / `Time.get_ticks_usec()`。Performance harness（V-2 测试规约性能埋点）允许使用，但测量值绝不进入 SaveData。"
+    why: "ADR-0008 D-1 锁：ticks_msec 是引擎启动以来的累计毫秒，依赖玩家会话开始时机 → SHA-256 重放在不同会话间漂移。即便 fixture 重置启动时刻，ticks 也会受 OS 调度抖动影响纳秒级波动 → 任何依赖 ticks 的 gameplay 路径都不可重放。"
+    adr: docs/architecture/adr-0008-determinism-charter.md
+    examples_of_violation:
+      - "letter.unique_seed = Time.get_ticks_msec()  # 入档字段读 ticks"
+      - "if Time.get_ticks_msec() - _last_input_ticks > 1000: ...  # gameplay 判定读 ticks"
+    correct_form: |
+      # 正确：用 DayManager.in_game_seconds
+      func get_idle_seconds(): return DayManager.in_game_seconds - _last_input_in_game_seconds
+
+      # 正确：性能 harness 用 ticks_usec（豁免，不入档）
+      func _measure_serialize_perf():
+          var t0 := Time.get_ticks_usec()
+          save_data.serialize()
+          var elapsed := Time.get_ticks_usec() - t0
+          # elapsed 写入 perf report，不进 SaveData
+    enforcement: "ADR-0007 D-2 R-DET-003（待微修订注册）：grep `Time\\.get_ticks_msec\\|Time\\.get_ticks_usec` 在 src/gameplay/**.gd 与 src/core/{day_manager,scene_manager,letter_data,resident_data,save_system}/**.gd → reject；exempt src/perf/**.gd / tools/ci/**.gd / tests/**"
+    exceptions:
+      - "src/perf/**.gd 性能埋点（测量值不入 SaveData）"
+      - "tools/ci/**.gd / tests/**.gd 测试时长测量"
+      - "GUT test fixture 用于断言『某操作 < N 毫秒』"
+    added: 2026-05-17
+
+  - pattern: dictionary_iteration_without_explicit_sort_across_systems
+    status: active
+    description: "跨系统 fan-out 路径（一个信号 / 一个调用 → 多个外部监听器各自写状态）以及 SHA-256 hash 输入路径中，Dictionary 迭代禁止用 `for k in dict:` 直接形式；必须 `for k in dict.keys().sorted():` 显式排序。StringName key 必须先 `dict.keys().map(func(k): return String(k)).sorted()` 转 String 再排序。"
+    why: "ADR-0008 D-3 锁：Godot 4.6 Dictionary 文档保证 insertion 顺序，但 insertion 顺序受调用次序影响 — 跨系统 fan-out 时调用次序由各 listener 注册时机决定（hot reload / test fixture 注入会扰动），不可作为确定性源。Hash 输入路径若用 insertion 顺序，相同 logical state 在不同 session 中产生不同 hash bytes，N=5 重放直接失败。StringName 排序未在 Godot 4.6 文档中明确为 lexicographic，必须显式 String() 转换。"
+    adr: docs/architecture/adr-0008-determinism-charter.md
+    examples_of_violation:
+      - "func _compute_canonical_form(): for letter_id in _letter_states: out.append(...)  # hash 输入直接迭代 — H_i 不稳定"
+      - "func _broadcast_day_started(): for sys in _registered_systems: sys.on_day_started()  # 跨系统 fan-out 直迭代"
+      - "for k in scheduled_leaves.keys().sorted(): ...  # StringName key 直接 .sorted() 未文档化"
+    correct_form: |
+      # 正确：跨系统 fan-out / hash 输入 — sorted keys
+      var sorted_ids := _letter_states.keys().map(func(k): return String(k))
+      sorted_ids.sort()
+      for id_str in sorted_ids:
+          var id := StringName(id_str)
+          out.append(_letter_states[id])
+
+      # 正确：单系统内部迭代 — 直接 for k in dict 即可（owner 控制 insertion 序）
+      func _internal_summary():
+          for k in _letter_states:  # 单系统内部 OK
+              ...
+    enforcement: "ADR-0007 D-2 R-DET-004（待微修订注册）：AST + heuristic grep `for .* in (.+)\\.scheduled_leaves\\b\\|for .* in (.+)\\.per_letter_state\\b\\|for .* in (.+)\\._letter_states\\b` 标记可疑跨系统点；godot-specialist code review checklist 判定是否跨系统 fan-out"
+    exceptions:
+      - "Owner 自身内部迭代（owner 控制 insertion 序）"
+      - "Resource 反序列化 deserialize 内部读 typed Resource 字段（顺序由 ADR-0004 STATIC_SLOTS 决定）"
+      - "ordered Array iteration（非 Dictionary）"
+    added: 2026-05-17
+
+  - pattern: dialogue_path_in_save_data_root
+    status: active
+    description: "dialogue 场景路径字符串（letter.dialogue_scene_path）禁止进入 SaveData root 任何 typed sub-Resource @export 字段；禁止 SceneManagerSaveData.current_scene_id 类型为 Variant"
+    why: "ADR-0009 D-1 锁：dialogue carve 单一真相 = letter-data delivered_unread state；dialogue path 装进 root 会导致二重真相（letter-data state 与 SaveData scene_manager 必须同步漂移）+ 类型不安全（Variant 不在 ADR-0007 R-LINT 范围）；与 ADR-0006 D-1 / ADR-0008 D-6 已锁的 'WalkingSceneSnapshot autoload-held 不进 root' carve-out 精神一致。"
+    adr: docs/architecture/adr-0009-dialogue-resume-carve-out.md
+    enforcement: "ADR-0007 D-2 R-DIALOGUE-* (待微修订注册)：(1) grep `current_scene_id: Variant` 整库 0 次；(2) grep `return_to_location_id` 整库 0 次（v2 已删）；(3) grep `dialogue_scene_path` 仅在 letter-data + dialogue 实施代码出现，**不**在 SaveData / migrator 出现"
+    exceptions:
+      - "v1 legacy class SceneManagerSaveDataV1.current_scene_id: Variant — 仅在 src/core/save/legacy/ 路径下保留（migrator 入口）"
+    added: 2026-05-17
+
+  - pattern: external_mark_delivered_in_delivered_unread
+    status: active
+    description: "外部系统（非 LetterDataSystem 内部 + 非 DialogueScene 节点）禁止在 letter.state == DELIVERED_UNREAD 时调用 LetterDataSystem.mark_delivered(letter_id)；该转移仅由 DialogueScene.scene_finished 信号触发"
+    why: "ADR-0010 D-2 锁：DELIVERED_UNREAD → DELIVERED 是 LetterState 18 转移中唯一存在外部 mutation API 路径的转移；如果其他系统能在玩家未看完对话时调 mark_delivered → letter 在玩家未读完信时被静默标 delivered → Pillar 5 仪式感破坏（'我还没读完信'）+ delivered 不可逆边界提前触发；charter 锁定 DialogueScene.scene_finished 是该转移的唯一权威触发器。"
+    adr: docs/architecture/adr-0010-state-machine-charter.md
+    enforcement: "ADR-0007 D-2 R-LINT-CI-013（待微修订注册）：grep `mark_delivered` 调用方仅允许出现在 (1) src/systems/letter_data/letter_data_system.gd 内部 helper；(2) src/scenes/dialogue/**/dialogue_scene.gd 节点的 _on_scene_finished hook；其他调用方需要 godot-specialist code review checklist 审查"
+    exceptions:
+      - "LetterDataSystem 内部 _on_dialogue_scene_finished hook（charter 唯一授权路径）"
+      - "test fixtures（tests/unit/letter_data/**）在受控状态下调 mark_delivered 不受此规则约束"
+    added: 2026-05-17
+
+  - pattern: scene_manager_transition_to_during_non_idle
+    status: active
+    description: "SceneManager.transition_to(...) 在 _state != SceneManagerState.State.IDLE 时再次被调用 → 必须忽略后调 + log warning + 返回当前进行中过渡的 transition_completed signal；禁止入队 / 禁止重叠 fade / 禁止抛错"
+    why: "ADR-0010 D-3 锁：5 态状态机的重入保护是 SceneManager 唯一的并发安全机制；调用方必须 await 上一次 transition_completed 才能再次调用；scene-management L288 已写明 'state != idle 时再次被调用 → 忽略 + log warning'，本 charter 升级为工程合同。重叠 fade 视觉撕裂会破坏 Pillar 1 温柔保护节奏；入队会导致玩家点击两次门后看到两次 fade 对话进入。"
+    adr: docs/architecture/adr-0010-state-machine-charter.md
+    enforcement: "ADR-0007 D-2 R-LINT-CI-014（待微修订注册）：godot-specialist code review checklist 审查 SceneManager.transition_to 实现 — 函数体首行必须有 if _state != SceneManagerState.State.IDLE: push_warning + return _current_transition_signal 或等价 guard；test_scene_manager_5_states.gd Step 4 验证 await 后 state==IDLE"
+    exceptions: []
+    added: 2026-05-17
+
+  - pattern: residual_state_mutation_call
+    status: active
+    description: "DayManager.is_residual == true 时禁止调用任何 mutator API：LetterDataSystem 全部 letter mutation API（包括 mark_delivered / advance_state / 任何状态转移触发器）+ DayManager.advance_day / advance_phase + SceneManager.transition_to(dialogue_scene_path) + ResidentProfile mutation API；只读 API 正常工作；这是 ADR-0010 D-4 跨 3 SM frozen 协同的硬契约"
+    why: "ADR-0010 D-4 + ADR-0006 D-5 + ADR-0008 D-5 联锁：is_residual=true 时 LetterState 全部 frozen + DayLifecycle 全部 frozen + scene-management dialogue transition 拒绝 — 三件事必须同时生效。任何 mutation 在 residual 期间触发都会破坏 ending 后空镇游走的 frozen 仪式感（玩家在余烬时看到 letter 状态变化 / 时间推进 / 门口 trigger 激活 → Pillar 1 + Pillar 5 双重失败）。"
+    adr: docs/architecture/adr-0010-state-machine-charter.md
+    enforcement: "ADR-0007 D-2 R-LINT-CI-015（待微修订注册）：mutator 函数体首行必须有 if DayManager.is_residual: push_warning + return guard；godot-specialist code review checklist 列举每个 owner 的 mutator API 完整清单 + 验证 guard 全部存在；test_residual_letter_freeze.gd + test_day_lifecycle_residual_freeze.gd 验证"
+    exceptions:
+      - "_post_day_ended 启动期 carry-forward 自愈检测（ADR-0008 D-5 + save-load Edge D.1）— 这是检测后唯一允许设置 is_residual=true 的路径"
+      - "reset_to_initial() new-game 路径 — 不在 residual 期间调用，但形式上是 mutator"
+    added: 2026-05-17
+
+  - pattern: i18n_key_resolution_failure_at_runtime
+    status: active
+    description: "禁止 user-facing UI 在 runtime 显示原始 i18n_key 字符串（如 'letter_01_subject_key'）或 fallback 占位符（如 '[未翻译]' / '[missing]'）。所有 user-facing 字符串字段（schema 中 type=i18n_key 的字段）必须在 build-time 通过 R-LINT-CI-017 (tools/check_i18n_keys.gd) 全量解析校验：tr(key) ≠ key 否则 reject build。"
+    why: "ADR-0011 D-2 + D-4 锁：玩家可见 'letter_01_subject_key' 或 '[未翻译]' 是 Pillar 1 温柔接住失败的工程违约（玩家会以为游戏 broken 而非'我的存档兼容')；missing-key 应在 build time 阻断，runtime 永不应进入该路径。同款 fail-fast 哲学见 ADR-0007 R-LINT-EDITOR-001 letter id uniqueness（编辑器期阻断而非 runtime fallback）。"
+    adr: docs/architecture/adr-0011-content-i18n-pipeline.md
+    examples_of_violation:
+      - "Label.text = letter.subject_key  # 直接用 i18n_key 而非 tr(letter.subject_key)"
+      - "Label.text = tr(letter.subject_key) if tr(letter.subject_key) != letter.subject_key else '[未翻译]'  # runtime fallback 美化"
+      - "func get_subject_or_fallback(key): return tr(key) if has_translation(key) else 'TODO'  # build-time 应阻断的内容混入 release"
+    correct_form: |
+      # 正确：直调 tr() — build-time R-LINT-CI-017 已保证 100% 解析
+      Label.text = tr(letter.subject_key)
+
+      # 正确：build-time 校验入口 (tools/check_i18n_keys.gd extends SceneTree)
+      for resource_path in _all_letter_and_resident_tres:
+          var res := load(resource_path)
+          for field in _i18n_key_fields_in_schema:
+              var key: StringName = res.get(field)
+              for locale in _target_locales:
+                  TranslationServer.set_locale(locale)
+                  if tr(key) == key:
+                      _failures.append("%s::%s in %s" % [resource_path, field, locale])
+      if not _failures.is_empty():
+          for f in _failures: push_error(f)
+          quit(1)
+    enforcement: "ADR-0007 R-LINT-CI-017 (tools/check_i18n_keys.gd) build-time guard；runtime grep `\\[未翻译\\]\\|\\[missing\\]\\|\\[TODO\\]` 在 src/ui/**.gd 字符串字面量 → reject；godot-specialist code review checklist 卡所有 `.text =` 赋值的右侧必须是 tr() 调用或常量字面量"
+    exceptions:
+      - "src/dev_console/**.gd（debug 输出可使用原始 key 用于 writer 调试）"
+      - "tests/**.gd（GUT fixture 内可显式构造 missing-key 场景测试 build-time guard）"
+      - "tools/check_i18n_keys.gd 自身（其工作就是处理 missing-key）"
+    added: 2026-05-17
+
+  - pattern: in_game_seconds_float_direct_read
+    status: active
+    description: "下游禁止直读 DayManager._in_game_seconds (float) 或 int(DayManager._in_game_seconds) 截断；必须经 DayManager.get_in_game_seconds_int() 公开 getter (内部 int(floor) 截断)"
+    why: "int() truncate 对负值未定义；letter-data L3 仲裁 ts 跨 ±0.5 边界舍入差 1 会破坏单调性（letter A vs B 仲裁错位）；ADR-0008 D-1 锁定 int(floor) 是项目级 deterministic truncation 协议"
+    adr: docs/architecture/adr-0012-time-calendar-charter.md
+    enforcement: "ADR-0007 R-LINT-CI-018 (tools/check_in_game_seconds_readers.gd) — 静态扫描所有 `DayManager.in_game_seconds` / `_in_game_seconds` 直引用，必须经 get_in_game_seconds_int() 公开 API"
+    added: 2026-05-18
+
+  - pattern: extends_object_input_singleton
+    status: active
+    description: "禁止用 extends Object + static func _input() 拦截输入事件。输入拦截必须通过 extends Node autoload 的 func _input(event: InputEvent) 实现。"
+    why: "_input() 是引擎对场景树 Node 成员调用的虚方法；Object 子类的 static 函数永远不会收到引擎 input 回调，整个输入检测系统会静默失效 — godot-specialist validation 2026-05-18"
+    adr: docs/architecture/adr-0013-ui-architecture-accessibility.md
+    enforcement: "ADR-0007 R-LINT-CI 系列扩展：check_input_singleton_extends_node.gd — 扫描 class_name *Input* / *Focus* extends Object + static func _input"
+    added: 2026-05-18
+
+  - pattern: runtime_theme_modification
+    status: active
+    description: "禁止运行时调用 Theme.set_font_size() / Theme.set_color() / Theme.set_constant() 修改 Theme resource。UI 缩放必须通过 ThemeLoader.load_theme(screen_name, ThemeVariant) 切换预生成 Theme 变体实现。"
+    why: "(1) Godot 4.x Theme 修改会递归通知所有引用 Control 重绘，P95 帧耗时不可预测；(2) CanvasLayer.scale 对 Container minimum_size 不同步，Steam Deck 7\" 实机产生 1px 布局偏差（ADR-0013 D-3 Alternative 3 rejection reason）"
+    adr: docs/architecture/adr-0013-ui-architecture-accessibility.md
+    enforcement: "code review — 无 static lint（运行时调用难以静态检测）"
+    added: 2026-05-18
+
+  - pattern: pointlight2d_unique_texture
+    status: active
+    description: "禁止 warm-glow PointLight2D 节点使用各自独立 light texture。所有 warm-glow PointLight2D 必须共享 res://assets/visual/radial_warm_glow.png 单一纹理。"
+    why: "Godot 4.6 PointLight2D 渲染按 (texture, blend_mode) 分组批渲染。不同纹理 = 强制每光源独立 draw call。每场景 8 个光源 × 不同纹理 = 8 draw calls/帧，叠加 sprite/UI/particles 后超 Steam Deck ≤500 draw calls 预算（ADR-0014 D-1 specialist refinement）。"
+    adr: docs/architecture/adr-0014-2d-warm-glow.md
+    enforcement: "BLOCKING test — tests/unit/visual/test_pointlight2d_shared_texture.gd 扫描全场景 PointLight2D.texture 引用，必须指向单一 radial_warm_glow.png"
+    added: 2026-05-18
+
+  - pattern: worldenvironment_glow_for_2d
+    status: active
+    description: "禁止用 WorldEnvironment.glow_* + rendering/2d/hdr_mode 实现 2D 暖光效果。本项目 2D 暖光必须通过 PointLight2D + CanvasModulate（ADR-0014 D-1）。"
+    why: "(1) WorldEnvironment glow 是 3D Forward+ 后处理，对 2D 精灵需开启 rendering/2d/hdr_mode；(2) 2D HDR mode VRAM double-precision framebuffer 超 Steam Deck ≤2GB 预算；(3) Godot 4.6 glow 在 tonemapping 之前处理，跨平台一致性风险（D3D12 Windows vs Vulkan Steam Deck 输出差异）；(4) Pixel art + bloom 是公认的视觉冲突"
+    adr: docs/architecture/adr-0014-2d-warm-glow.md
+    enforcement: "code review + project.godot lint — 检测 rendering/2d/hdr_mode = enabled 即 fail"
+    added: 2026-05-18
+
+# Example:
+#
+# forbidden_patterns:
+#   - pattern: autoload_singleton_coupling
+#     status: active
+#     description: "Systems must not directly reference Autoload singletons by name.
+#       Use dependency injection or signals instead."
+#     why: "Tight coupling to Autoloads makes systems untestable in isolation and
+#       creates hidden dependencies that break when Autoload load order changes."
+#     adr: docs/architecture/adr-0001-health-system.md
+#     added: 2026-03-26
+#
+#   - pattern: direct_cross_system_state_write
+#     status: active
+#     description: "A system must never write to state owned by another system.
+#       Use signals or method calls on the owner instead."
+#     why: "Direct state writes create race conditions and break the state
+#       ownership model. The owning system must be the sole writer."
+#     adr: docs/architecture/adr-0000-architecture-principles.md
+#     added: 2026-03-26
