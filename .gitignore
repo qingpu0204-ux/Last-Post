@@ -39,8 +39,13 @@ dist/
 .godot/
 *.translation
 export_presets.cfg
+*.uid
 # Uncomment if using Godot:
 # *.import
+*.import
+
+# === GdUnit4 Test Reports ===
+reports/
 
 # === Engine: Unity ===
 [Ll]ibrary/
