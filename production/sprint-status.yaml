@@ -53,11 +53,11 @@ stories:
     name: "A 信件数据状态机骨架 + GdUnit4 测试"
     file: "production/stories/vs1-05-letter-data-state.md"
     priority: must-have
-    status: ready-for-dev
+    status: done
     owner: "godot-gdscript-specialist"
     estimate_days: 1.5
-    blocker: "VS1-04"
-    completed: ""
+    blocker: ""
+    completed: "2026-05-20"
 
   - id: "VS1-06"
     name: "E:/yx 路线规划原型 learnings 迁回"

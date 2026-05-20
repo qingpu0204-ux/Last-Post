@@ -1,6 +1,6 @@
 # Active Session State — 末班邮差
 
-*Last updated: 2026-05-20（VS Sprint 1 — VS1-01/03/04 DONE，下一个 VS1-02 / VS1-05）*
+*Last updated: 2026-05-20（VS Sprint 1 — VS1-01/03/04/05 DONE，下一个 VS1-02 / VS1-07）*
 
 [![Tests](https://github.com/qingpu0204-ux/2026-Last-Post/actions/workflows/tests.yml/badge.svg)](https://github.com/qingpu0204-ux/Last-Post/actions/workflows/tests.yml)
 
@@ -12,7 +12,7 @@
 
 🔄 **下一动作**：2 个 ready-for-dev 故事可挑（producer 决定优先级）：
 - **VS1-02** E 暖光 shader spike（2d，must-have，与 ADR-0014 Steam Deck profiling 联动）
-- **VS1-05** A 信件数据状态机骨架 + GdUnit4（1.5d，VS1-04 已解锁）
+- **VS1-07** UX §5.1 对话窗布局（should-have，VS1-01 done 已解锁）
 
 ## Sprint 1 进度（5 Must Have / 2 Should / 1 Nice）
 
@@ -22,7 +22,7 @@
 | VS1-02 | E 暖光 shader spike | ready-for-dev | 候选下一个 |
 | VS1-03 | ADR-0013 AccessKit spike | **done ✅ 2026-05-20** | NEEDS_AMENDMENT → 8+8 处 ADR 修订已应用；4 条 follow-up |
 | VS1-04 | CI 首次绿 | done ✅ 2026-05-19 | run #2 = 46s SUCCESS |
-| VS1-05 | 信件状态机 + GdUnit4 | ready-for-dev | 候选下一个 |
+| VS1-05 | 信件状态机 + GdUnit4 | **done ✅ 2026-05-20** | 8/8 GdUnit4 tests PASSED · 4 状态 GDD canonical 命名子集 · 严格线性
 | VS1-06 | route-planning learnings 迁回 | backlog | should-have |
 | VS1-07 | UX §5.1 对话窗布局 | ready-for-dev | should-have，**VS1-01 done 已解锁** |
 | VS1-08 | 时段枚举 + signal | backlog | nice-to-have，依赖 VS1-04（已解锁） |
@@ -134,3 +134,20 @@
 | 2026-05-19 | Sprint 1 起跑 | VS1-04 done |
 | 2026-05-19 | VS1-01 CD review | **PASS — 幻想可交付** ✅ |
 | 2026-05-20 | VS1-03 AccessKit spike | **NEEDS_AMENDMENT → 16 处 ADR-0013 修订已应用** ✅ |
+| 2026-05-20 | VS1-05 信件状态机骨架 | **done — 8/8 GdUnit4 tests PASSED** ✅ |
+
+## VS1-05 收口证据（2026-05-20）
+
+| 项 | 值 |
+|---|---|
+| 实现文件 | `src/data/letter_data.gd`（47 行） |
+| 测试文件 | `tests/unit/data/letter_data_state_test.gd`（101 行） |
+| Engine 实测 | Godot 4.6.2-stable build `71f334935`，Windows x64，GdUnit4 v6.2.0-rc0 |
+| 测试结果 | **8 test cases / 0 errors / 0 failures / 1.7s** ✅ |
+| 状态机 scope | GDD § States and Transitions 的 4 状态子集（**GDD canonical 命名**）：LOCKED → IN_POSTMAN_BAG → DELIVERED → ARCHIVED |
+| 设计决策 | 严格线性（reject skip）+ 不可逆（ARCHIVED 终态）+ 同状态 idempotent（不 emit） |
+| 关键决策 | 命名直接对齐 GDD 9 状态全集子集，Sprint 2+ 扩状态不需要 rename PR |
+| AC 覆盖 | AC #1（class + enum + signal + 字段 + 方法）✅ / #2（初始 LOCKED）✅ / #3（线性路径全合法）✅ / #4（ARCHIVED→LOCKED + 跳级 LOCKED→DELIVERED 拒绝）✅ / #5（signal 1 次 + 参数正确）✅ / #6（同状态不 emit）✅ / #7（≥4 GdUnit4 断言全绿，实际 8 个） |
+| Edge case 覆盖 | ARCHIVED 后任何写操作保持 ARCHIVED ✅ / 重复同状态 idempotent ✅ |
+| 实耗 | ~30 min（1.5d 时盒 / 大量节余，VS1-02 暖光 spike 启动可借时） |
+| Future 扩展 | Sprint 2+ 扩 9 状态（available_at_office / delivered_unread / returned_to_office / expired / unreachable）+ 18 转移；状态命名子集已对齐，仅加 enum 项 + 转移规则，不动现有名 |

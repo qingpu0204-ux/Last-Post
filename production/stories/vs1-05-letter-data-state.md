@@ -5,7 +5,7 @@
 | Type | Logic |
 | Priority | Must Have |
 | Estimate | 1.5 工作日 |
-| Status | ready-for-dev |
+| Status | done ✅ 2026-05-20 |
 | Owner | godot-gdscript-specialist |
 | Sprint | 1 |
 | Dependencies | VS1-04（CI 先绿） |
