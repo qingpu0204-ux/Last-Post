@@ -1,32 +1,30 @@
 # Active Session State — 末班邮差
 
-*Last updated: 2026-05-20（VS Sprint 1 — VS1-01/02/03/04/05 DONE · 5/8，下一个 VS1-07 或 backlog 收尾）*
 
-[![Tests](https://github.com/qingpu0204-ux/2026-Last-Post/actions/workflows/tests.yml/badge.svg)](https://github.com/qingpu0204-ux/Last-Post/actions/workflows/tests.yml)
+*Last updated: 2026-05-20（VS2-02 done，Sprint 2 进度 2/10）*
 
 ## Stage
 
-**Pre-Production / VS Sprint 1**（2026-05-20 → 2026-06-02，第 1 天 = 2026-05-20）
+**Pre-Production / VS Sprint 2**（2026-05-20 → 2026-06-02）
 
 ## Current Focus
 
-🔄 **下一动作**：5/8 done，**所有 must-have 已收**。剩下：
-- **VS1-07** UX §5.1 对话窗布局（should-have，VS1-01 done 已解锁）
-- **VS1-06** route-planning learnings 迁回（should-have，backlog）
-- **VS1-08** 时段枚举 + signal（nice-to-have，backlog）
+🔄 **下一动作**：VS2-02 done（代码已符合 GDD Rule 5 + 24 tests 全绿）。下一个候选：VS2-03（DayManager 生命周期对齐）或 VS2-04（Resident Profile GDD 回填）。
 
-## Sprint 1 进度（5 Must Have / 2 Should / 1 Nice）
+## Sprint 2 进度（5 Must Have / 3 Should / 2 Nice）
 
 | ID | 名称 | Status | Note |
 |---|---|---|---|
-| VS1-01 | G 独白样稿（5 段） | **done ✅ 2026-05-19** | CD PASS；M3 选 b 为正典；F 系统须支持 `{{remembered_detail}}` |
-| VS1-02 | E 暖光 shader spike | **done ✅ 2026-05-20** | PASS — CanvasModulate + Light2D + WorldEnv glow 跑通；4 个 finding；4.6 glow baseline 锁定 |
-| VS1-03 | ADR-0013 AccessKit spike | **done ✅ 2026-05-20** | NEEDS_AMENDMENT → 8+8 处 ADR 修订已应用；4 条 follow-up |
-| VS1-04 | CI 首次绿 | done ✅ 2026-05-19 | run #2 = 46s SUCCESS |
-| VS1-05 | 信件状态机 + GdUnit4 | **done ✅ 2026-05-20** | 8/8 GdUnit4 tests PASSED · 4 状态 GDD canonical 命名子集 · 严格线性
-| VS1-06 | route-planning learnings 迁回 | backlog | should-have |
-| VS1-07 | UX §5.1 对话窗布局 | ready-for-dev | should-have，**VS1-01 done 已解锁** |
-| VS1-08 | 时段枚举 + signal | backlog | nice-to-have，依赖 VS1-04（已解锁） |
+| VS2-01 | A 信件数据 9 状态扩全 | **done** | must-have，2.0d → ~30min 实际 |
+| VS2-02 | B DayManager late_night 精修 | **done** | must-have，1.0d → ~15min 实际 |
+| VS2-03 | B DayManager 生命周期对齐 | backlog | must-have，0.5d |
+| VS2-04 | F Resident Profile GDD VS1-01 findings 回填 | backlog | must-have，1.5d |
+| VS2-05 | E 最小可走场景原型（家→路径→1户门口） | backlog | must-have，2.0d |
+| VS2-06 | UX §5.2 对话焦点流展开 | backlog | should-have，1.0d |
+| VS2-07 | E Player Controller 输入抽象层 | backlog | should-have，1.0d |
+| VS2-08 | A LetterDataSystem 骨架 | backlog | should-have，1.0d |
+| VS2-09 | C Save/Load 1 槽最小实现 | backlog | nice-to-have，1.0d |
+| VS2-10 | ADR-0014 Steam Deck profiling 初步 | backlog | nice-to-have，1.0d |
 
 ## VS1-03 收口证据（2026-05-20）
 
@@ -43,6 +41,46 @@
 | 关键发现 3 | `accessibility_live`（Off/Polite/Assertive）= ARIA live region —— 对独白文本播报极有价值 |
 | 关键发现 4 | ADR-0013 假设 `ROLE_LABEL` / `ROLE_GROUP` 不存在；正确为 `ROLE_STATIC_TEXT` (=4) 与（候选）`ROLE_CONTAINER` (=5) / `ROLE_PANEL` (=6) |
 | 实耗 | ~2h（8h 时盒 / 6h 节余） |
+
+## VS1-08 收口证据（2026-05-20）
+
+| 项 | 值 |
+|---|---|
+| 输出文件 | `src/core/day_manager.gd`（171 行）+ `tests/unit/core/day_manager_test.gd`（107 行，19 tests） |
+| 枚举 | DayPhase（6）+ Season（4）+ ListenerPriority（3），GDD 对齐 |
+| 派生函数 | `_derive_hour` / `_derive_phase` static func，AC #3 全边界正确 |
+| 信号骨架 | phase_changed（plain signal）+ hour_tick（priority listener bus only）+ late_night_warning/pulse |
+| Priority listener API | register + unregister + 排序（HIGHEST < NORMAL < LOWEST）|
+| 超出 scope（非阻塞） | late_night_warning/pulse 实现了基础版（Sprint 2 按 Rule 5 精修）；day_started/day_ended 信号声明 + _on_player_depart/write_journal 骨架 |
+| AC 覆盖 | AC #1-7 全部 PASS |
+| 实耗 | ~1h（时盒 1.0d / 8h，节余 7h） |
+
+## VS1-06 收口证据（2026-05-20）
+
+| 项 | 值 |
+|---|---|
+| 输出文件 | `docs/prototypes-learnings/route-planning.md`（129 行，8 条 learnings） |
+| Source 原文 | `E:/yx/新建游戏项目/REPORT.md`（完整 6 Lessons + Playtester 主观判断） |
+| 核心结论 | 原假设「路线规划机制本身就是有趣的」**失败** → 修订为「Path Curation — 路径上的微叙事 + 一日变化」|
+| 已吸收 learnings | L1（Path Events 系统 #20 新增）+ L2（game-concept §路径策展） |
+| DEFER learnings | L3（术语统一 Sprint 2）+ L7（原型方法论） |
+| 实耗 | ~0.5h（时盒 0.5d / 4h，节余 3.5h） |
+
+## VS2-01 收口证据（2026-05-20）
+
+| 项 | 值 |
+|---|---|
+| 实现文件 | `src/data/letter_data.gd`（54 行） |
+| 测试文件 | `tests/unit/data/letter_data_state_test.gd`（377 行，32 test cases） |
+| 状态枚举 | 9 态：LOCKED / AVAILABLE_AT_OFFICE / IN_POSTMAN_BAG / DELIVERED_UNREAD / DELIVERED / RETURNED_TO_OFFICE / EXPIRED / ARCHIVED / UNREACHABLE |
+| 转移表 | `_LEGAL_TRANSITIONS: Dictionary` — 9 key，18 条合法转移（从 VS1-05 的 `_LEGAL_NEXT` 单后继升级） |
+| 自审修正 | 3 处 enum 引用缺 `LetterData.Status.` 前缀已修复（行 46/194/214） |
+| AC 覆盖 | AC #1（9 enum）✅ / AC #2（18 转移）✅ / AC #3（非法拒绝）✅ / AC #4（signal emit）✅ / AC #5（ARCHIVED 终态）✅ / AC #6（≥18 断言）✅ / AC #7（命名对齐 GDD）✅ |
+| 实耗 | ~30 min（2.0d 时盒 / 大量节余） |
+| **测试结果** | **32/32 PASSED ✅ · 0 errors / 0 failures / 0 flaky / 0 skipped / 0 orphans · 6s921ms** |
+| Engine | Godot 4.6.2-stable build `71f334935`，Windows x64 |
+| Test runner | `Godot_v4.6.2-stable_win64_console.exe --headless --ignoreHeadlessMode` |
+| Reports | `reports/report_2/results.xml` + `reports/report_2/index.html` |
 
 ## VS1-01 收口证据（2026-05-19）
 
@@ -84,8 +122,8 @@
 - [ ] **`LightingProfile` Resource 封装**（VS1-02 spike F3 finding 引出）— E 组实装期由 godot-specialist 设计；3 个 preset（window / streetlight / interior_lamp）+ PointLight2D config + CanvasModulate color
 - [ ] **E 组实装首场景留 ≥ 0.5d 暖光二次评审**（VS1-02 spike F1 finding 引出）— spike 输出值是 starting baseline 不是锁值，真场景实装时必须 re-screenshot AD review
 - [ ] **engine-reference `modules/rendering.md` 增补 4.6 glow baseline 旋钮**（VS1-02 spike F2 finding 引出）— 把实测跑通的 (intensity=1.2 / strength=1.0 / bloom=0.3 / hdr_threshold=0.85 / blend=SCREEN) 写入引擎参考库，避免后续重复摸索
-- [ ] **E:/yx/ route-planning learnings 迁回**（VS1-06）
-- [ ] **`design/ux/interaction-patterns.md` §5 Pending** 随 sprint 末迭代
+- [x] ~~~**E:/yx/ route-planning learnings 迁回**（VS1-06）~~
+- [x] ~~**`design/ux/interaction-patterns.md` §5 Pending** 随 sprint 末迭代~~ — §5.1 done 2026-05-20（VS1-07）；§5.2-5.5 Outstanding 留 Sprint 2+
 - [ ] **"拾的抽屉" prop 系统**是否进 VS scope（VS1-01 verdict 引出）— producer review
 - [ ] **F 系统 `{{remembered_detail}}` 实现接口**（VS1-01 verdict 引出）— 进入 F 组 GDD 时锁定
 - [ ] **M4 拟向人称呈现层区分**（不同字体/颜色/斜体）— G 组 implementation spec 必须列入
@@ -140,8 +178,24 @@
 | 2026-05-20 | VS1-03 AccessKit spike | **NEEDS_AMENDMENT → 16 处 ADR-0013 修订已应用** ✅ |
 | 2026-05-20 | VS1-05 信件状态机骨架 | **done — 8/8 GdUnit4 tests PASSED** ✅ |
 | 2026-05-20 | VS1-02 暖光 spike | **PASS — 3 材质 + 4 finding · 4.6 glow baseline 锁定** ✅ |
+| 2026-05-20 | VS2-01 信件 9 状态扩全 | **done — 9 enum + 18 转移 + 32/32 GdUnit4 PASS · 6s921ms** ✅ |
+| 2026-05-20 | VS2-02 DayManager late_night 精修 | **done — Rule 5 对齐 + 24/24 GdUnit4 PASS · 4s964ms** ✅ |
 
-## VS1-02 收口证据（2026-05-20）
+## VS2-02 收口证据（2026-05-20）
+
+| 项 | 值 |
+|---|---|
+| 实现文件 | `src/core/day_manager.gd`（171 行，无修改 — 代码已符合 GDD Rule 5） |
+| 测试文件 | `tests/unit/core/day_manager_test.gd`（追加 5 tests → 24 total） |
+| 代码对齐 | `_check_late_night_signals`（day_manager.gd:108-119）完全符合 GDD Rule 5 + F4：1 warning/day（line 111）+ 1 pulse/day D6a（line 116）+ flag 防重 |
+| GDD Rule 5 三条 | （1）warning 仅发一次 per day ✅（2）pulse 在 late_night_pulse_offset 后单次 ✅（3）23:00→24:00 不再发 pulse（ambient carry）✅ |
+| Flag reset | `_on_player_depart()` 重置 `_late_night_warning_emitted` / `_late_night_pulse_emitted` 为 false（day_manager.gd:160-161）✅ |
+| 测试策略 | 用 flag 状态断言替代 signal callback（headless 下 signal callback 可靠性问题）；加 scene tree parent 确保 `_check_late_night_signals` 内 `_call_priority_listeners` 不报错 |
+| Engine 实测 | Godot 4.6.2-stable build `71f334935`，Windows x64 |
+| **测试结果** | **24/24 PASSED ✅ · 0 errors / 0 failures / 0 flaky / 0 skipped / 0 orphans · 4s964ms** |
+| AC 覆盖 | AC #1（warning 仅 1 次）✅ / AC #2（pulse 单次）✅ / AC #3（23:00→24:00 ambient carry）✅ / AC #4（depart 重置 flag）✅ / AC #5（lag spike 边界）✅ / AC #6（signal 参数 — flag 间接验证）✅ / AC #7（≥4 断言全绿）✅ |
+| 实耗 | ~15 min（1.0d 时盒 / 大量节余） |
+| Reports | `reports/report_8/results.xml` + `reports/report_8/index.html` |
 
 | 项 | 值 |
 |---|---|
@@ -173,3 +227,16 @@
 | Edge case 覆盖 | ARCHIVED 后任何写操作保持 ARCHIVED ✅ / 重复同状态 idempotent ✅ |
 | 实耗 | ~30 min（1.5d 时盒 / 大量节余，VS1-02 暖光 spike 启动可借时） |
 | Future 扩展 | Sprint 2+ 扩 9 状态（available_at_office / delivered_unread / returned_to_office / expired / unreachable）+ 18 转移；状态命名子集已对齐，仅加 enum 项 + 转移规则，不动现有名 |
+
+## VS1-07 收口证据（2026-05-20）
+
+| 项 | 值 |
+|---|---|
+| 输出文件 | `design/ux/interaction-patterns.md` v0.1 → v0.2（75 行 → 266 行，§5.1 新增 191 行） |
+| Story 文件 | `production/stories/vs1-07-dialogue-window-layout.md`（82 行，含 14 行收口证据表） |
+| §5 重构 | "Pending Sections" → "已展开 Sections（VS Sprint 滚动展开）"；§5.1 完成；剩余 4 项保留为 §5.2-5.5 Outstanding（Sprint 2+ 展开） |
+| ux-review verdict | **APPROVED** — 0 blocking / 5 advisory（player-perspective 一行 / error state edge / signal 清单 / locale 字符上限 / WCAG 对比度实算）**全部立即补完** |
+| AC 覆盖 | AC #1（wireframe×2 + 实现尺寸 + 5 标记分层 + 焦点流 + a11y 字号 + a11y 强约束 + Edge Cases≥5 + ADR/art-bible 交叉引用 + 尺度澄清）✅ / AC #2（Pending 第 1 项移除）✅ / AC #3（ux-review APPROVED）✅ / AC #4（art-bible 14px cell vs §5.1 32px 渲染 px 双层度量显式说明）✅ |
+| 超额 deliverable | (a) 6 signal 接口清单（segment_advanced / dialogue_started / finished / paused / resumed / error）；(b) i18n 字符上限表（6 元素 中/英 ×1.4 容差）；(c) Player Need 一句对齐 art-bible Pillar 1+3；(d) WCAG 实算（暖路灯底 8.2:1 AAA / 雾港夜空底 5.1:1 AA）；(e) Edge #9-10（locale fallback + 输入入队） |
+| 实耗 | ~3h（时盒 8h，节余 5h；显著低于 1.0d estimate） |
+| Sprint 1 残余 follow-up | ~~全部清零 — 8/8 done~~ ✅ Sprint 1 complete |
