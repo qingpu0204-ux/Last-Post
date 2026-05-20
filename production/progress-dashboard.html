@@ -86,26 +86,26 @@
       <div class="subtitle">Last Post — 2D 像素叙事单机游戏 · Godot 4.6 · GDScript</div>
     </div>
     <div class="meta">
-      最近更新：<b>2026-05-19（Pre-Production gate PASS · stage.txt → Pre-Production）</b><br>
-      当前阶段：<b>🟢 Pre-Production · 14/14 ADR Accepted ✓ · 覆盖率 75.6% · VS Scope 冻结（7 系统组）· 测试基线在位</b><br>
-      下一里程碑：<b>/sprint-plan new → VS Sprint 1（独白样稿验证 + 暖光 shader spike 并行）→ Vertical Slice 8-11 周</b>
+      最近更新：<b>2026-05-20（VS Sprint 1 — VS1-01/03/04 ✅ · 3/8 done · ADR-0013 amended 16 处）</b><br>
+      当前阶段：<b>🟢 Pre-Production · VS Sprint 1 D+1 · 14/14 ADR Accepted ✓（ADR-0013 NEEDS_AMENDMENT → 已修订）· VS Top Risk #1 已消除</b><br>
+      下一里程碑：<b>VS1-02 / VS1-05 二选一 → Sprint 1 收尾（D+10）→ Vertical Slice 8-11 周 → Production gate</b>
     </div>
   </header>
 
   <div class="overall">
     <div class="row">
-      <div class="pct">70<small>% / 总进度</small></div>
+      <div class="pct">74<small>% / 总进度</small></div>
       <div class="stage">
         <h2>当前焦点</h2>
-        <div class="now">🟢 <b>Pre-Production gate PASS</b>（2026-05-19）· 14/14 ADR Accepted · v11 覆盖率 <b>75.6%</b> · <b>VS Scope 冻结</b>（7 组 / 40-55 工作日）· 4 director CONCERNS 全收敛 · 测试基线 + project.godot + interaction-patterns v0.1 + AD sign-off 全在位</div>
-        <div class="next">建议下一步：<b>/sprint-plan new</b> → VS Sprint 1（优先 G 独白样稿验证 + E 暖光 shader spike，Top 2 风险并行）→ <b>Vertical Slice 8-11 周</b>（一周目 ≤ 15 分钟闭环）→ Production gate</div>
+        <div class="now">🟢 <b>VS Sprint 1 / D+1</b>（2026-05-20）· <b>VS1-04 CI 首次绿 ✅</b> · <b>VS1-01 G 独白样稿 ✅ CD PASS</b> · <b>VS1-03 AccessKit spike ✅ NEEDS_AMENDMENT → ADR-0013 D-4 已修订 16 处</b>（核心 a11y 机制 VERIFIED · `accessibility_role` 不存在 / Control 7 属性 / `tr()` 强制）· <b>3/8 done</b></div>
+        <div class="next">建议下一步：<b>VS1-05</b>（A 信件状态机 1.5d · 解锁开发链 · CI 已绿可直接跑测）or <b>VS1-02</b>（E 暖光 shader spike 2d · 消除 VS Top Risk #2 · 联动 ADR-0014 Steam Deck profiling）→ Sprint 1 收尾（D+10）→ <b>Vertical Slice 8-11 周</b> → Production gate</div>
       </div>
     </div>
     <div class="phases">
       <div class="phase done"><div class="name">Concept 概念</div><div class="val">100%</div><div class="bar"><i style="width:100%"></i></div></div>
       <div class="phase done"><div class="name">Systems Design</div><div class="val">100%</div><div class="bar"><i style="width:100%"></i></div></div>
       <div class="phase done"><div class="name">Technical Setup</div><div class="val">100%</div><div class="bar"><i style="width:100%"></i></div></div>
-      <div class="phase doing"><div class="name">Pre-Production</div><div class="val">5%</div><div class="bar"><i style="width:5%"></i></div></div>
+      <div class="phase doing"><div class="name">Pre-Production</div><div class="val">38%</div><div class="bar"><i style="width:38%"></i></div></div>
       <div class="phase todo"><div class="name">Production 制作</div><div class="val">0%</div><div class="bar"><i style="width:0%"></i></div></div>
       <div class="phase todo"><div class="name">Polish &amp; Release</div><div class="val">0%</div><div class="bar"><i style="width:0%"></i></div></div>
     </div>
@@ -140,10 +140,10 @@
       <div class="sys s-vs"><div class="head"><span class="num">D</span><span class="nm">Route Planning + Map UI<span class="cn">路线 #10+18</span></span></div><div class="meta-row"><span class="cat">支柱 1 策展</span><span class="status">VS · 3 信 × 2 变体（CD #1）</span></div></div>
       <div class="sys s-vs"><div class="head"><span class="num">E</span><span class="nm">Walk + Scene + Trigger + Camera + Lighting<span class="cn">行走+暖光 #1/4/6/2/8</span></span></div><div class="meta-row"><span class="cat">支柱 2 + 视觉铁律</span><span class="status">VS · 3 场景 + Path Beat（CD #2）</span></div></div>
       <div class="sys s-vs"><div class="head"><span class="num">F</span><span class="nm">Letter Delivery + Dialogue + Resident<span class="cn">递信 #11+13</span></span></div><div class="meta-row"><span class="cat">支柱 3 余温</span><span class="status">VS · 2 居民 · 含细节回调（CD #3）</span></div></div>
-      <div class="sys s-risk"><div class="head"><span class="num">G</span><span class="nm">Inner Monologue + Journal + Keepsake<span class="cn">独白+纪念 #14+17+15</span></span></div><div class="meta-row"><span class="cat">支柱 4+5</span><span class="status">VS · 高风险（AI 工作流）</span></div></div>
+      <div class="sys s-risk"><div class="head"><span class="num">G</span><span class="nm">Inner Monologue + Journal + Keepsake<span class="cn">独白+纪念 #14+17+15</span></span></div><div class="meta-row"><span class="cat">支柱 4+5</span><span class="status">✅ VS1-01 CD PASS · 模板已验证</span></div></div>
     </div>
     <p style="color:var(--muted);font-size:12px;margin:10px 2px 0">📌 <b>VS 闭环</b>：选 1 路线（3 信 / 2 变体）→ 行走 3 暖光场景 + 1-2 静态 Path Beat → 敲 2 户递信对话（含 1 个被记住的细节）→ 回家 → 翻日志看 3 段独白（措辞随路径变体不同）→ 桌上多 1 件纪念物件（回调对话细节）→ 存档退出 → 读档纪念保留。详见 <code>production/milestones/vertical-slice.md</code>。</p>
-    <p style="color:var(--muted);font-size:12px;margin:6px 2px 0">🚩 <b>Top 3 VS 风险</b>：(1) G 独白模板 + AI 工作流未验证（HighP/HighI · sprint-1 第 1 周样稿验证）· (2) 暖光 shader 在 Godot 4.6 实测（MedP/HighI · sprint-1 第 1 周 spike）· (3) Route Planning 在 Path Beat 替代下空洞感（LowMed/Med · 已由 D 2 变体 + E Path Beat 双缓解）。</p>
+    <p style="color:var(--muted);font-size:12px;margin:6px 2px 0">🚩 <b>Top 3 VS 风险</b>：(1) <s>G 独白模板 + AI 工作流未验证</s> <b style="color:var(--done)">✅ MITIGATED 2026-05-19</b>（VS1-01 CD PASS · 5 段样稿 + 反战温度 4 落点 + Layer 标记 + 信息密度梯度）· (2) 暖光 shader 在 Godot 4.6 实测（MedP/HighI · VS1-02 spike 待启动）· (3) Route Planning 在 Path Beat 替代下空洞感（LowMed/Med · 已由 D 2 变体 + E Path Beat 双缓解）。</p>
   </section>
 
   <section>
@@ -168,7 +168,7 @@
       <div class="sys s-vs"><div class="head"><span class="num">#11</span><span class="nm">Letter Delivery<span class="cn">递信对话</span></span></div><div class="meta-row"><span class="cat">VS-F 组</span><span class="status">2 居民</span></div></div>
       <div class="sys s-approved"><div class="head"><span class="num">#12</span><span class="nm">Letter Data<span class="cn">信件数据</span></span></div><div class="meta-row"><span class="cat">VS-A 组</span><span class="status">✓ Approved</span></div></div>
       <div class="sys s-approved"><div class="head"><span class="num">#13</span><span class="nm">Resident Profile<span class="cn">居民侧写</span></span></div><div class="meta-row"><span class="cat">VS-F 组</span><span class="status">✓ Approved</span></div></div>
-      <div class="sys s-risk"><div class="head"><span class="num">#14</span><span class="nm">Inner Monologue<span class="cn">内心独白</span></span></div><div class="meta-row"><span class="cat">VS-G 组</span><span class="status">高风险 · 3 段</span></div></div>
+      <div class="sys s-approved"><div class="head"><span class="num">#14</span><span class="nm">Inner Monologue<span class="cn">内心独白</span></span></div><div class="meta-row"><span class="cat">VS-G 组</span><span class="status">✅ VS1-01 CD PASS · 5 段样稿</span></div></div>
       <div class="sys s-vs"><div class="head"><span class="num">#15</span><span class="nm">Keepsake<span class="cn">纪念物件</span></span></div><div class="meta-row"><span class="cat">VS-G 组</span><span class="status">VS · 1 件</span></div></div>
       <div class="sys s-todo"><div class="head"><span class="num">#16</span><span class="nm">Weather &amp; Season<span class="cn">天气季节</span></span></div><div class="meta-row"><span class="cat">stub 占位</span><span class="status">VS 锁晴天黄昏</span></div></div>
       <div class="sys s-vs"><div class="head"><span class="num">#17</span><span class="nm">Journal Book UI<span class="cn">日志本</span></span></div><div class="meta-row"><span class="cat">VS-G 组</span><span class="status">最小翻页</span></div></div>
@@ -209,36 +209,42 @@
   </section>
 
   <section>
-    <h3>⚙️ 实现 / 代码 <span class="count">· 测试基线在位 · 5%</span><span class="tag">Implementation</span></h3>
+    <h3>⚙️ 实现 / 代码 <span class="count">· 测试基线在位 · CI 首次绿 ✅ · VS Sprint 1 D+0 · 25%</span><span class="tag">Implementation</span></h3>
     <div class="check">
       <div class="item"><span class="dot d-done"></span><span class="nm">Godot 项目骨架 project.godot</span><span class="v">✓ Godot 4.6 + gdUnit4 plugin enabled</span></div>
       <div class="item"><span class="dot d-done"></span><span class="nm">测试套件 GdUnit4</span><span class="v">✓ v6.2.0-rc0 安装于 addons/</span></div>
       <div class="item"><span class="dot d-done"></span><span class="nm">Smoke Test 测试基线</span><span class="v">✓ tests/unit/smoke_test.gd（3 断言）</span></div>
       <div class="item"><span class="dot d-done"></span><span class="nm">CI/CD 流水线</span><span class="v">✓ .github/workflows/tests.yml · MikeSchulze/gdUnit4-action@v1</span></div>
-      <div class="item"><span class="dot d-doing"></span><span class="nm">CI 第一次绿灯</span><span class="v">待 sprint 1 D+5 push 验证</span></div>
-      <div class="item"><span class="dot d-todo"></span><span class="nm">游戏代码 src/</span><span class="v">未创建 · sprint 1 启动后</span></div>
-      <div class="item"><span class="dot d-todo"></span><span class="nm">Epics 史诗</span><span class="v">0 个 · 待 /create-epics</span></div>
-      <div class="item"><span class="dot d-todo"></span><span class="nm">Stories 故事</span><span class="v">0 个</span></div>
-      <div class="item"><span class="dot d-todo"></span><span class="nm">Sprint 冲刺</span><span class="v">未启动 · 待 /sprint-plan new</span></div>
+      <div class="item"><span class="dot d-done"></span><span class="nm">⭐ CI 第一次绿灯</span><span class="v">✅ 2026-05-19 · run #2 = 46s SUCCESS · permissions fix</span></div>
+      <div class="item"><span class="dot d-done"></span><span class="nm">⭐ VS1-01 G 独白样稿（5 段）</span><span class="v">✅ 2026-05-19 · CD PASS · design/narrative/monologue-samples-s1.md（354 行）</span></div>
+      <div class="item"><span class="dot d-doing"></span><span class="nm">VS Sprint 1（10 工作日 / 8 available）</span><span class="v">D+0 · 2/8 done（VS1-04 + VS1-01）· 6 ready</span></div>
+      <div class="item"><span class="dot d-todo"></span><span class="nm">游戏代码 src/</span><span class="v">未创建 · 待 VS1-05 起手</span></div>
+      <div class="item"><span class="dot d-todo"></span><span class="nm">Epics 史诗</span><span class="v">0 个 · VS 后 /create-epics</span></div>
+      <div class="item"><span class="dot d-todo"></span><span class="nm">Stories 故事</span><span class="v">8 个 VS 故事（2 done · 3 ready 候选）</span></div>
     </div>
   </section>
 
   <section>
-    <h3>🚩 当前风险与悬而未决 <span class="count">· 0 BLOCKING · 5 follow-up（sprint 1 内）· 3 VS Top 风险</span><span class="tag">Risks &amp; Carry-forward</span></h3>
+    <h3>🚩 当前风险与悬而未决 <span class="count">· 0 BLOCKING · VS Top Risk #1 已消除 · 3 新 follow-up（VS1-01 引出）</span><span class="tag">Risks &amp; Carry-forward</span></h3>
     <div class="check">
-      <div class="item"><span class="dot d-doing"></span><span class="nm">[VS 风险 #1] G 独白模板 + AI 工作流未验证</span><span class="v">High/High · sprint-1 第 1 周样稿验证；不通过则砍至 2 段 + 文本模板</span></div>
-      <div class="item"><span class="dot d-doing"></span><span class="nm">[VS 风险 #2] 暖光 shader 在 Godot 4.6 实测</span><span class="v">Med/High · sprint-1 第 1 周 spike；不达标升级 art-director + shader-specialist 联合</span></div>
+      <div class="item"><span class="dot d-done"></span><span class="nm">[VS 风险 #1] G 独白模板 + AI 工作流</span><span class="v">✅ MITIGATED 2026-05-19 · VS1-01 CD PASS · 5 段样稿 + 反战温度 4 落点</span></div>
+      <div class="item"><span class="dot d-doing"></span><span class="nm">[VS 风险 #2] 暖光 shader 在 Godot 4.6 实测</span><span class="v">Med/High · VS1-02 spike 待启动；不达标升级 art-director + shader-specialist 联合</span></div>
       <div class="item"><span class="dot d-doing"></span><span class="nm">[VS 风险 #3] Route Planning 在 Path Beat 替代下空洞感</span><span class="v">LowMed/Med · CD 双缓解（D 2 变体 + E Path Beat）已纳入</span></div>
-      <div class="item"><span class="dot d-doing"></span><span class="nm">[Follow-up] CI 第一次绿灯</span><span class="v">sprint 1 D+5 内 push 验证 GdUnit4 + workflow 真跑通</span></div>
-      <div class="item"><span class="dot d-doing"></span><span class="nm">[Follow-up] ADR-0013 AccessKit API 实测</span><span class="v">第 1 dev-story 内 8h spike · 不阻塞 Acceptance</span></div>
-      <div class="item"><span class="dot d-doing"></span><span class="nm">[Follow-up] ADR-0014 Steam Deck profiling</span><span class="v">第 1 原型场景跑通后 · 由 TD 出报告</span></div>
-      <div class="item"><span class="dot d-doing"></span><span class="nm">[Follow-up] E:/yx/ 路线规划原型 learnings 迁回</span><span class="v">CD 提 · docs/prototypes-learnings/route-planning.md</span></div>
-      <div class="item"><span class="dot d-doing"></span><span class="nm">[Follow-up] interaction-patterns §5 Pending</span><span class="v">每 sprint 末迭代展开（对话窗 / 日志翻页 / 路线 UI / 存读档 / a11y 附录）</span></div>
+      <div class="item"><span class="dot d-done"></span><span class="nm">[Follow-up] CI 第一次绿灯</span><span class="v">✅ 2026-05-19 · run #2 = 46s SUCCESS</span></div>
+      <div class="item"><span class="dot d-doing"></span><span class="nm">[Follow-up] ADR-0013 AccessKit API 实测</span><span class="v">VS1-03 内 8h spike · 不阻塞 Acceptance</span></div>
+      <div class="item"><span class="dot d-doing"></span><span class="nm">[Follow-up] ADR-0014 Steam Deck profiling</span><span class="v">VS1-02 暖光 spike 跑通后 · 由 TD 出报告</span></div>
+      <div class="item"><span class="dot d-doing"></span><span class="nm">[Follow-up] E:/yx/ 路线规划原型 learnings 迁回</span><span class="v">CD 提 · VS1-06 / docs/prototypes-learnings/route-planning.md</span></div>
+      <div class="item"><span class="dot d-doing"></span><span class="nm">[Follow-up] interaction-patterns §5 Pending</span><span class="v">每 sprint 末迭代展开（VS1-07 已解锁：对话窗 §5.1）</span></div>
+      <div class="item"><span class="dot d-doing"></span><span class="nm">[NEW VS1-01 引出] "拾的抽屉" prop 系统</span><span class="v">M3 b 版本引出 · 是否进 VS scope 待 producer 决定</span></div>
+      <div class="item"><span class="dot d-doing"></span><span class="nm">[NEW VS1-01 引出] F 系统 {{remembered_detail}} 接口</span><span class="v">F 组 GDD 时锁定占位填充与回调机制</span></div>
+      <div class="item"><span class="dot d-doing"></span><span class="nm">[NEW VS1-01 引出] M4 拟向人称呈现层区分</span><span class="v">G 组 implementation spec 必须列入：不同字体 / 颜色 / 斜体</span></div>
+      <div class="item"><span class="dot d-doing"></span><span class="nm">[Follow-up] production/session-state/ gitignore</span><span class="v">directory-structure.md 约定 gitignored 但 .gitignore 漏了</span></div>
+      <div class="item"><span class="dot d-doing"></span><span class="nm">[Follow-up] CI Node.js 20 deprecation</span><span class="v">2026-06-02 前升 actions/checkout@v5 + actions/upload-artifact@v5</span></div>
       <div class="item"><span class="dot d-doing"></span><span class="nm">15 系统延 Production（VS 后 epic）</span><span class="v">非阻塞 · Path Events 是 VS 后第一 epic</span></div>
       <div class="item"><span class="dot d-doing"></span><span class="nm">24.4% TR gap (29/119)</span><span class="v">非阻塞 · 由 control-manifest + dev-story 间接覆盖</span></div>
     </div>
-    <p style="color:var(--muted);font-size:12px;margin:10px 2px 0">✓ <b>本期里程碑</b>（2026-05-19 Pre-Production gate v1）：4 director CONCERNS 全收敛 → conditional PASS → unconditional PASS。落地 5 文件：<code>project.godot</code>（38 行）· <code>tests/unit/smoke_test.gd</code>（19 行）· <code>design/ux/interaction-patterns.md</code>（74 行 v0.1）· <code>production/milestones/vertical-slice.md</code>（112 行 · CD 3 调整全纳）· <code>design/art/art-bible.md</code> AD sign-off APPROVED。stage.txt → <b>Pre-Production</b>。</p>
-    <p style="color:var(--muted);font-size:12px;margin:6px 2px 0">📈 <b>VS 路径（8-11 周）</b>：<code>/sprint-plan new</code> → Sprint 1（独白样稿验证 + 暖光 shader spike 并行）→ Sprint 2-3（A/B/C/D/F 实装）→ Sprint 4-5（G 独白 + 纪念集成）→ Sprint 6（VS 闭环联调 + 烟测）→ <b>Production gate</b>（要求 ≥3 playtest + 核心循环 fun 验证）。</p>
+    <p style="color:var(--muted);font-size:12px;margin:10px 2px 0">✅ <b>2026-05-19 双交付</b>：(1) VS1-04 CI 首次绿 — workflow permissions fix（加 checks/pull-requests write）→ run #2 = 46s SUCCESS · artifacts test-results 已上传。(2) VS1-01 G 独白样稿 CD PASS — 5 段（M1 阿岩/半扇门 · M2 老奶奶/不识字+代念+F hook · M3 a+b 双版本/空屋 · M4 沿海岸/拟向"你" · M5 穿旧城/"我"短句）+ 完整 MVCS 锁定（雾港 / 拾 / 阿岩 / 老奶奶等）+ 反战温度系统（灯亮主题串）+ Layer 标记规范。</p>
+    <p style="color:var(--muted);font-size:12px;margin:6px 2px 0">📈 <b>VS Sprint 1 进度</b>：D+0 · <b>2/8 done</b>（VS1-04 + VS1-01）· 3 ready 候选（VS1-02 暖光 / VS1-03 AccessKit / VS1-05 信件状态机）· VS1-07 UX 对话窗（VS1-01 解锁）· VS1-06 / VS1-08 backlog。下一动作：从 3 个 ready 故事中挑 1 个起手。</p>
   </section>
 
   <footer>

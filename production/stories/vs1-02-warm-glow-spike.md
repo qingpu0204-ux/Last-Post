@@ -42,6 +42,7 @@
 - 注意 Godot 4.6 的 glow rework（VERSION.md 提到的高风险变更）— 暖光感很大程度依赖 glow / bloom，先看 4.5→4.6 migration doc 暖光相关章节
 - 不要追求材质复杂度 —— 这是铁律验证，目标是"AD 看一眼说对"
 - 第 1 天 EOD 出 1 个材质交 AD 早判断，FAIL 早升级
+- **视觉参考**：HD-2D 风格，特别参考 **Octopath Traveler: Champions of the Continent（大陆的霸者）** —— 手游版的 bloom / emissive / 灯光节流调参与本项目 Steam Deck 性能档量级一致。详见 `design/art/art-bible.md` § 9.5（暖光技术参考）。第 1 天 EOD 出窗户透光材质时，找一张 CotC 夜晚城镇截图作为 AD 评审参考基准。
 
 ## Files to Create / Modify
 - `prototypes/warm-glow-spike/` 新建独立 Godot 工程（不污染 src/）
