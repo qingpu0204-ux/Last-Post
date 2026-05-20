@@ -23,11 +23,11 @@ stories:
     name: "E 暖光 shader spike（Godot 4.6 Forward+）"
     file: "production/stories/vs1-02-warm-glow-spike.md"
     priority: must-have
-    status: ready-for-dev
+    status: done
     owner: "godot-shader-specialist + art-director"
     estimate_days: 2.0
     blocker: ""
-    completed: ""
+    completed: "2026-05-20"
 
   - id: "VS1-03"
     name: "ADR-0013 AccessKit verification spike"

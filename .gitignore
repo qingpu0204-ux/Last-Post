@@ -47,6 +47,9 @@ export_presets.cfg
 # === GdUnit4 Test Reports ===
 reports/
 
+# === Prototype 跑出来的截图（authoritative 副本拷到 production/qa/evidence/）===
+prototypes/*/screenshots/
+
 # === Engine: Unity ===
 [Ll]ibrary/
 [Tt]emp/

@@ -1,6 +1,6 @@
 # Active Session State — 末班邮差
 
-*Last updated: 2026-05-20（VS Sprint 1 — VS1-01/03/04/05 DONE，下一个 VS1-02 / VS1-07）*
+*Last updated: 2026-05-20（VS Sprint 1 — VS1-01/02/03/04/05 DONE · 5/8，下一个 VS1-07 或 backlog 收尾）*
 
 [![Tests](https://github.com/qingpu0204-ux/2026-Last-Post/actions/workflows/tests.yml/badge.svg)](https://github.com/qingpu0204-ux/Last-Post/actions/workflows/tests.yml)
 
@@ -10,16 +10,17 @@
 
 ## Current Focus
 
-🔄 **下一动作**：2 个 ready-for-dev 故事可挑（producer 决定优先级）：
-- **VS1-02** E 暖光 shader spike（2d，must-have，与 ADR-0014 Steam Deck profiling 联动）
+🔄 **下一动作**：5/8 done，**所有 must-have 已收**。剩下：
 - **VS1-07** UX §5.1 对话窗布局（should-have，VS1-01 done 已解锁）
+- **VS1-06** route-planning learnings 迁回（should-have，backlog）
+- **VS1-08** 时段枚举 + signal（nice-to-have，backlog）
 
 ## Sprint 1 进度（5 Must Have / 2 Should / 1 Nice）
 
 | ID | 名称 | Status | Note |
 |---|---|---|---|
 | VS1-01 | G 独白样稿（5 段） | **done ✅ 2026-05-19** | CD PASS；M3 选 b 为正典；F 系统须支持 `{{remembered_detail}}` |
-| VS1-02 | E 暖光 shader spike | ready-for-dev | 候选下一个 |
+| VS1-02 | E 暖光 shader spike | **done ✅ 2026-05-20** | PASS — CanvasModulate + Light2D + WorldEnv glow 跑通；4 个 finding；4.6 glow baseline 锁定 |
 | VS1-03 | ADR-0013 AccessKit spike | **done ✅ 2026-05-20** | NEEDS_AMENDMENT → 8+8 处 ADR 修订已应用；4 条 follow-up |
 | VS1-04 | CI 首次绿 | done ✅ 2026-05-19 | run #2 = 46s SUCCESS |
 | VS1-05 | 信件状态机 + GdUnit4 | **done ✅ 2026-05-20** | 8/8 GdUnit4 tests PASSED · 4 状态 GDD canonical 命名子集 · 严格线性
@@ -79,7 +80,10 @@
 - [ ] **`production/session-state/` 加 .gitignore** — directory-structure.md 约定 gitignored 但 .gitignore 漏了；`git rm --cached production/session-state/active.md`
 - [ ] **CI Node.js 20 deprecation warning** — 2026-06-02 前把 `actions/checkout@v4` / `actions/upload-artifact@v4` 升 v5
 - [x] ~~**ADR-0013 AccessKit 实测**（VS1-03 内 8h spike）~~ — done 2026-05-20
-- [ ] **ADR-0014 Steam Deck profiling**（VS1-02 暖光 spike 完后 TD 出报告）
+- [ ] **ADR-0014 Steam Deck profiling**（VS1-02 暖光 spike 完后 TD 出报告）— **VS1-02 已 done 2026-05-20，performance-analyst 可起跑；F4 finding 已就位**
+- [ ] **`LightingProfile` Resource 封装**（VS1-02 spike F3 finding 引出）— E 组实装期由 godot-specialist 设计；3 个 preset（window / streetlight / interior_lamp）+ PointLight2D config + CanvasModulate color
+- [ ] **E 组实装首场景留 ≥ 0.5d 暖光二次评审**（VS1-02 spike F1 finding 引出）— spike 输出值是 starting baseline 不是锁值，真场景实装时必须 re-screenshot AD review
+- [ ] **engine-reference `modules/rendering.md` 增补 4.6 glow baseline 旋钮**（VS1-02 spike F2 finding 引出）— 把实测跑通的 (intensity=1.2 / strength=1.0 / bloom=0.3 / hdr_threshold=0.85 / blend=SCREEN) 写入引擎参考库，避免后续重复摸索
 - [ ] **E:/yx/ route-planning learnings 迁回**（VS1-06）
 - [ ] **`design/ux/interaction-patterns.md` §5 Pending** 随 sprint 末迭代
 - [ ] **"拾的抽屉" prop 系统**是否进 VS scope（VS1-01 verdict 引出）— producer review
@@ -135,6 +139,24 @@
 | 2026-05-19 | VS1-01 CD review | **PASS — 幻想可交付** ✅ |
 | 2026-05-20 | VS1-03 AccessKit spike | **NEEDS_AMENDMENT → 16 处 ADR-0013 修订已应用** ✅ |
 | 2026-05-20 | VS1-05 信件状态机骨架 | **done — 8/8 GdUnit4 tests PASSED** ✅ |
+| 2026-05-20 | VS1-02 暖光 spike | **PASS — 3 材质 + 4 finding · 4.6 glow baseline 锁定** ✅ |
+
+## VS1-02 收口证据（2026-05-20）
+
+| 项 | 值 |
+|---|---|
+| Prototype | `prototypes/warm-glow-spike/`（独立 Godot 4.6 工程；3 scenes + autoload + README） |
+| Engine 实测 | Godot 4.6.2-stable build `71f334935`，Windows D3D12，Forward+ |
+| 实现路径 | **CanvasModulate + PointLight2D + WorldEnvironment.glow**（art-bible §1 line 832 钦定） |
+| 3 材质 | window_glow.tscn / streetlight.tscn / interior_lamp.tscn（共享 Env_glow baseline，各自动 PointLight2D + CanvasModulate） |
+| Evidence | `production/qa/evidence/vs1-02-warm-glow.md`（162 行 + 4 截图）|
+| AD verdict | ✅ **PASS — 整体方向对** —— "都挺可以的，效果细微调整也得在后面" |
+| 调参 delta（Day 1 v01→v02） | texture_scale 2.4→1.7 / energy 1.8→1.6 / glow_strength 1.2→1.0 / glow_bloom 0.35→0.3 |
+| **F1 finding（最关键）** | 抽象 demo 不能完全替代真场景验收 → spike 值是 **starting baseline**，E 组实装时必须留 ≥ 0.5d 二次评审 |
+| F2 finding | 4.6 glow baseline 旋钮组（intensity=1.2 / strength=1.0 / bloom=0.3 / hdr_threshold=0.85 / blend=SCREEN）|
+| F3 finding | 3 材质共享同一 Environment + 各自动 PointLight2D / CanvasModulate 可行 → 建议 E 组用 `LightingProfile` Resource 封装 |
+| F4 finding | Steam Deck profiling **未实测**（Windows D3D12 跑通） → ADR-0014 amendment follow-up |
+| 实耗 | ~1h（2d 时盒 / 大量节余；Sprint 1 仍有 14+ 工作日预算） |
 
 ## VS1-05 收口证据（2026-05-20）
 

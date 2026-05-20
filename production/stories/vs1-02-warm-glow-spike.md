@@ -5,7 +5,7 @@
 | Type | Visual/Feel |
 | Priority | Must Have |
 | Estimate | 2.0 工作日 |
-| Status | ready-for-dev |
+| Status | done ✅ 2026-05-20 |
 | Owner | godot-shader-specialist + art-director |
 | Sprint | 1 |
 | Dependencies | — |

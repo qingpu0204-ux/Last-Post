@@ -1,0 +1,105 @@
+[gd_scene load_steps=5 format=3]
+
+; VS1-02 暖光 spike · Day 1 EOD 交付：窗户透光
+;
+; Art-bible §4.1 暖光组取色：
+;   - 窗光中心 #FFCD5A 蜡烛金 → Color(1.0, 0.804, 0.353, 1)
+;   - 灯芯黄  #FFE8A0          → Color(1.0, 0.910, 0.627, 1)（更亮核心，备用）
+;   - 烛光环  #C8A060          → Color(0.784, 0.627, 0.376, 1)（外延，备用）
+;   - 深褐墙体 #2B2319          → Color(0.169, 0.137, 0.098, 1)
+;
+; AD 评审 5 个调参旋钮（按从粗到细顺序，每改一项截图前后对比）：
+;   1. CanvasModulate.color    — 环境氛围底色 / 黄昏冷暖偏移
+;   2. WindowLight.energy      — 暖光强度（最敏感）
+;   3. WindowLight.texture_scale — 光晕扩散范围
+;   4. Env_glow.glow_intensity / strength / bloom — Godot 4.6 新 glow pipeline
+;   5. WindowPane.color        — 窗户本体色（影响"暖光最饱和"铁律）
+
+[sub_resource type="Gradient" id="Gradient_warm_radial"]
+; 径向渐变：中心暖黄 → 边缘 alpha=0；用作 PointLight2D 的 texture
+colors = PackedColorArray(1.0, 0.91, 0.627, 1, 1.0, 0.804, 0.353, 0.6, 1.0, 0.6, 0.235, 0.15, 0, 0, 0, 0)
+offsets = PackedFloat32Array(0, 0.35, 0.7, 1)
+
+[sub_resource type="GradientTexture2D" id="GradTex_warm"]
+gradient = SubResource("Gradient_warm_radial")
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(1.0, 0.5)
+width = 512
+height = 512
+
+[sub_resource type="Environment" id="Env_glow"]
+; 4.6 关键：glow 在 tonemap 之前处理 → 旧配方需重调
+; 起点值已偏保守；AD 看到"暖到位"前可能需要 ±50% 调整
+background_mode = 3
+glow_enabled = true
+glow_intensity = 1.2
+glow_strength = 1.0
+glow_bloom = 0.3
+glow_blend_mode = 1
+glow_hdr_threshold = 0.85
+glow_hdr_scale = 2.0
+tonemap_mode = 2
+tonemap_exposure = 1.0
+adjustment_enabled = true
+adjustment_brightness = 1.0
+adjustment_contrast = 1.05
+adjustment_saturation = 1.05
+
+[sub_resource type="LabelSettings" id="LabelSettings_caption"]
+font_size = 18
+font_color = Color(0.83, 0.74, 0.62, 0.85)
+outline_size = 2
+outline_color = Color(0, 0, 0, 0.6)
+
+[node name="WindowGlow" type="Node2D"]
+
+[node name="CanvasModulate" type="CanvasModulate" parent="."]
+; 黄昏冷暖中性偏暖灰 — art-bible 基调组（白天行走主色温）
+color = Color(0.42, 0.36, 0.32, 1)
+
+[node name="WallBg" type="ColorRect" parent="."]
+offset_right = 960.0
+offset_bottom = 540.0
+color = Color(0.169, 0.137, 0.098, 1)
+
+[node name="WindowFrame" type="ColorRect" parent="."]
+; 窗框 — 深褐烟褐 #4A3C2E（art-bible UI 文字次色）
+offset_left = 360.0
+offset_top = 180.0
+offset_right = 600.0
+offset_bottom = 380.0
+color = Color(0.29, 0.235, 0.18, 1)
+
+[node name="WindowPane" type="ColorRect" parent="."]
+; 窗户透光本体 — 蜡烛金 #FFCD5A
+; 注意：PointLight2D 已经在 Add 混合下加色，本体色起 "材质底色" 作用
+offset_left = 380.0
+offset_top = 200.0
+offset_right = 580.0
+offset_bottom = 360.0
+color = Color(1.0, 0.804, 0.353, 1)
+
+[node name="WindowLight" type="PointLight2D" parent="."]
+position = Vector2(480, 280)
+texture = SubResource("GradTex_warm")
+energy = 1.6
+color = Color(1.0, 0.804, 0.353, 1)
+texture_scale = 1.7
+blend_mode = 0
+
+[node name="Camera" type="Camera2D" parent="."]
+position = Vector2(480, 270)
+
+[node name="WorldEnv" type="WorldEnvironment" parent="."]
+environment = SubResource("Env_glow")
+
+[node name="CaptionLayer" type="CanvasLayer" parent="."]
+
+[node name="Caption" type="Label" parent="CaptionLayer"]
+offset_left = 24.0
+offset_top = 500.0
+offset_right = 936.0
+offset_bottom = 528.0
+text = "VS1-02 · Day 1 · 窗户透光 (Window Glow) · F12=Editor screenshot / S=in-game save"
+label_settings = SubResource("LabelSettings_caption")

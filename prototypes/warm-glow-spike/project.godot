@@ -1,0 +1,31 @@
+; VS1-02 暖光 shader spike (Sprint 1)
+; Godot 4.6 Forward+ — 验证 art-bible 暖光铁律的工程可行性。
+; CanvasModulate + Light2D 路径（art-bible §1 line 832 钦定）。
+;
+; 关键 4.6 风险：glow 在 tonemapping 之前处理（4.5 之后）→ 旧配方在 4.6 看起来不一样。
+; 本工程独立，不污染 src/。
+
+config_version=5
+
+[application]
+
+config/name="Warm Glow Spike (VS1-02)"
+config/description="VS Sprint 1 暖光视觉铁律验证 · CanvasModulate + Light2D + WorldEnvironment glow · Godot 4.6 Forward+"
+run/main_scene="res://scenes/window_glow.tscn"
+config/features=PackedStringArray("4.6", "Forward Plus")
+
+[display]
+
+window/size/viewport_width=960
+window/size/viewport_height=540
+window/stretch/mode="canvas_items"
+window/stretch/aspect="keep"
+
+[rendering]
+
+renderer/rendering_method="forward_plus"
+environment/defaults/default_clear_color=Color(0.06, 0.07, 0.09, 1)
+
+[autoload]
+
+ScreenshotHelper="*res://scripts/screenshot_helper.gd"

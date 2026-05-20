@@ -1,0 +1,134 @@
+[gd_scene load_steps=5 format=3]
+
+; VS1-02 暖光 spike · Day 2：家内灯（油灯 / 桌灯）
+;
+; Art-bible §4.1 取色：
+;   - 灯芯黄 #FFE8A0 → Color(1.0, 0.91, 0.627, 1)（最亮核心）
+;   - 蜡烛金 #FFCD5A → Color(1.0, 0.804, 0.353, 1)（中段）
+;   - 烛光环 #C8A060 → Color(0.784, 0.627, 0.376, 1)（外延）
+;   - 深褐  #2B2319 → Color(0.169, 0.137, 0.098, 1)（家内壁）
+;
+; 与 window_glow / streetlight 比：
+;   - 半径最小（家内亲密感 / "最深的静"）
+;   - 色温最暖最亮（灯芯黄核心，art-bible §3.3 ⑤a "夜晚写日志" = 单点暖光 2700K）
+;   - 环境最暗（深褐大面积；art-bible §4.3 "夜晚写日志（日常）"）
+
+[sub_resource type="Gradient" id="Gradient_oillamp"]
+; 油灯：核心最亮黄，外延快速过渡到深暖橙
+colors = PackedColorArray(1.0, 0.96, 0.78, 1, 1.0, 0.91, 0.627, 0.7, 1.0, 0.7, 0.32, 0.18, 0.78, 0.42, 0.16, 0.05, 0, 0, 0, 0)
+offsets = PackedFloat32Array(0, 0.25, 0.55, 0.8, 1)
+
+[sub_resource type="GradientTexture2D" id="GradTex_oillamp"]
+gradient = SubResource("Gradient_oillamp")
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(1.0, 0.5)
+width = 512
+height = 512
+
+[sub_resource type="Environment" id="Env_glow_interior"]
+; 与 window_glow / streetlight 同 baseline
+background_mode = 3
+glow_enabled = true
+glow_intensity = 1.2
+glow_strength = 1.0
+glow_bloom = 0.3
+glow_blend_mode = 1
+glow_hdr_threshold = 0.85
+glow_hdr_scale = 2.0
+tonemap_mode = 2
+tonemap_exposure = 1.0
+adjustment_enabled = true
+adjustment_brightness = 1.0
+adjustment_contrast = 1.05
+adjustment_saturation = 1.05
+
+[sub_resource type="LabelSettings" id="LabelSettings_caption"]
+font_size = 18
+font_color = Color(0.83, 0.74, 0.62, 0.85)
+outline_size = 2
+outline_color = Color(0, 0, 0, 0.6)
+
+[node name="InteriorLamp" type="Node2D"]
+
+[node name="CanvasModulate" type="CanvasModulate" parent="."]
+; 家内夜晚 —— 极低环境光，让油灯成为唯一光源（art-bible §3.3 ⑤a "黑暗环抱"）
+color = Color(0.22, 0.18, 0.14, 1)
+
+[node name="WallBg" type="ColorRect" parent="."]
+; 家内深褐大面积
+offset_right = 960.0
+offset_bottom = 540.0
+color = Color(0.10, 0.08, 0.06, 1)
+
+[node name="DeskTop" type="ColorRect" parent="."]
+; 桌面：木色（基调组烟褐 #4A3C2E）
+offset_left = 240.0
+offset_top = 360.0
+offset_right = 720.0
+offset_bottom = 540.0
+color = Color(0.22, 0.16, 0.10, 1)
+
+[node name="DeskEdge" type="ColorRect" parent="."]
+; 桌沿：暗一档
+offset_left = 240.0
+offset_top = 360.0
+offset_right = 720.0
+offset_bottom = 372.0
+color = Color(0.14, 0.10, 0.06, 1)
+
+[node name="LampStand" type="ColorRect" parent="."]
+; 油灯底座：深褐金属
+offset_left = 470.0
+offset_top = 320.0
+offset_right = 490.0
+offset_bottom = 360.0
+color = Color(0.18, 0.14, 0.10, 1)
+
+[node name="LampGlass" type="ColorRect" parent="."]
+; 灯罩玻璃：透出蜡烛金
+offset_left = 462.0
+offset_top = 290.0
+offset_right = 498.0
+offset_bottom = 322.0
+color = Color(1.0, 0.804, 0.353, 1)
+
+[node name="LampWick" type="ColorRect" parent="."]
+; 灯芯火苗：灯芯黄最亮核心
+offset_left = 474.0
+offset_top = 298.0
+offset_right = 486.0
+offset_bottom = 314.0
+color = Color(1.0, 0.91, 0.627, 1)
+
+[node name="DeskLightPool" type="ColorRect" parent="."]
+; 桌面被照亮的暖色池 —— "光打在木桌上"的视觉
+offset_left = 360.0
+offset_top = 372.0
+offset_right = 600.0
+offset_bottom = 460.0
+color = Color(0.55, 0.36, 0.18, 0.45)
+
+[node name="OilLampLight" type="PointLight2D" parent="."]
+position = Vector2(480, 306)
+texture = SubResource("GradTex_oillamp")
+energy = 2.0
+color = Color(1.0, 0.91, 0.627, 1)
+texture_scale = 1.3
+blend_mode = 0
+
+[node name="Camera" type="Camera2D" parent="."]
+position = Vector2(480, 270)
+
+[node name="WorldEnv" type="WorldEnvironment" parent="."]
+environment = SubResource("Env_glow_interior")
+
+[node name="CaptionLayer" type="CanvasLayer" parent="."]
+
+[node name="Caption" type="Label" parent="CaptionLayer"]
+offset_left = 24.0
+offset_top = 500.0
+offset_right = 936.0
+offset_bottom = 528.0
+text = "VS1-02 · Day 2 · 家内油灯 (Interior Lamp) · F1=窗户 F2=路灯 F3=油灯 · S=截图 ESC=退出"
+label_settings = SubResource("LabelSettings_caption")

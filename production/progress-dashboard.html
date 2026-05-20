@@ -86,26 +86,26 @@
       <div class="subtitle">Last Post — 2D 像素叙事单机游戏 · Godot 4.6 · GDScript</div>
     </div>
     <div class="meta">
-      最近更新：<b>2026-05-20（VS Sprint 1 — VS1-01/03/04 ✅ · 3/8 done · ADR-0013 amended 16 处）</b><br>
-      当前阶段：<b>🟢 Pre-Production · VS Sprint 1 D+1 · 14/14 ADR Accepted ✓（ADR-0013 NEEDS_AMENDMENT → 已修订）· VS Top Risk #1 已消除</b><br>
-      下一里程碑：<b>VS1-02 / VS1-05 二选一 → Sprint 1 收尾（D+10）→ Vertical Slice 8-11 周 → Production gate</b>
+      最近更新：<b>2026-05-20（VS Sprint 1 — VS1-01/02/03/04/05 ✅ · 5/8 done · 所有 must-have 已收 · VS Top Risk #1 + #2 双双消除）</b><br>
+      当前阶段：<b>🟢 Pre-Production · VS Sprint 1 D+1 · 14/14 ADR Accepted ✓（ADR-0013 amended · ADR-0014 amendment 候选已就位）· VS Top Risk #1 + #2 双消除</b><br>
+      下一里程碑：<b>剩 3 故事（VS1-06/07/08 should/nice）→ Sprint 1 收尾（D+10）→ Vertical Slice 8-11 周 → Production gate</b>
     </div>
   </header>
 
   <div class="overall">
     <div class="row">
-      <div class="pct">74<small>% / 总进度</small></div>
+      <div class="pct">78<small>% / 总进度</small></div>
       <div class="stage">
         <h2>当前焦点</h2>
-        <div class="now">🟢 <b>VS Sprint 1 / D+1</b>（2026-05-20）· <b>VS1-04 CI 首次绿 ✅</b> · <b>VS1-01 G 独白样稿 ✅ CD PASS</b> · <b>VS1-03 AccessKit spike ✅ NEEDS_AMENDMENT → ADR-0013 D-4 已修订 16 处</b>（核心 a11y 机制 VERIFIED · `accessibility_role` 不存在 / Control 7 属性 / `tr()` 强制）· <b>3/8 done</b></div>
-        <div class="next">建议下一步：<b>VS1-05</b>（A 信件状态机 1.5d · 解锁开发链 · CI 已绿可直接跑测）or <b>VS1-02</b>（E 暖光 shader spike 2d · 消除 VS Top Risk #2 · 联动 ADR-0014 Steam Deck profiling）→ Sprint 1 收尾（D+10）→ <b>Vertical Slice 8-11 周</b> → Production gate</div>
+        <div class="now">🟢 <b>VS Sprint 1 / D+1</b>（2026-05-20）· <b>5/8 done</b>（VS1-01/02/03/04/05）· <b>所有 must-have 已收</b> · <b>VS Top Risk #1+#2 双消除</b>（G 独白 PASS + E 暖光 PASS）· <b>VS1-02 关键 finding</b>：抽象 demo→真场景必须留 ≥0.5d 二次评审 + 4.6 glow baseline 锁定</div>
+        <div class="next">建议下一步：<b>VS1-07</b>（UX §5.1 对话窗布局 · should-have · VS1-01 解锁）or 直接进 Sprint 1 收尾 + Sprint 2 plan（must-have 全收，should-have/nice 可借给 Sprint 2）→ <b>Vertical Slice 8-11 周</b> → Production gate</div>
       </div>
     </div>
     <div class="phases">
       <div class="phase done"><div class="name">Concept 概念</div><div class="val">100%</div><div class="bar"><i style="width:100%"></i></div></div>
       <div class="phase done"><div class="name">Systems Design</div><div class="val">100%</div><div class="bar"><i style="width:100%"></i></div></div>
       <div class="phase done"><div class="name">Technical Setup</div><div class="val">100%</div><div class="bar"><i style="width:100%"></i></div></div>
-      <div class="phase doing"><div class="name">Pre-Production</div><div class="val">38%</div><div class="bar"><i style="width:38%"></i></div></div>
+      <div class="phase doing"><div class="name">Pre-Production</div><div class="val">50%</div><div class="bar"><i style="width:50%"></i></div></div>
       <div class="phase todo"><div class="name">Production 制作</div><div class="val">0%</div><div class="bar"><i style="width:0%"></i></div></div>
       <div class="phase todo"><div class="name">Polish &amp; Release</div><div class="val">0%</div><div class="bar"><i style="width:0%"></i></div></div>
     </div>
@@ -143,7 +143,7 @@
       <div class="sys s-risk"><div class="head"><span class="num">G</span><span class="nm">Inner Monologue + Journal + Keepsake<span class="cn">独白+纪念 #14+17+15</span></span></div><div class="meta-row"><span class="cat">支柱 4+5</span><span class="status">✅ VS1-01 CD PASS · 模板已验证</span></div></div>
     </div>
     <p style="color:var(--muted);font-size:12px;margin:10px 2px 0">📌 <b>VS 闭环</b>：选 1 路线（3 信 / 2 变体）→ 行走 3 暖光场景 + 1-2 静态 Path Beat → 敲 2 户递信对话（含 1 个被记住的细节）→ 回家 → 翻日志看 3 段独白（措辞随路径变体不同）→ 桌上多 1 件纪念物件（回调对话细节）→ 存档退出 → 读档纪念保留。详见 <code>production/milestones/vertical-slice.md</code>。</p>
-    <p style="color:var(--muted);font-size:12px;margin:6px 2px 0">🚩 <b>Top 3 VS 风险</b>：(1) <s>G 独白模板 + AI 工作流未验证</s> <b style="color:var(--done)">✅ MITIGATED 2026-05-19</b>（VS1-01 CD PASS · 5 段样稿 + 反战温度 4 落点 + Layer 标记 + 信息密度梯度）· (2) 暖光 shader 在 Godot 4.6 实测（MedP/HighI · VS1-02 spike 待启动）· (3) Route Planning 在 Path Beat 替代下空洞感（LowMed/Med · 已由 D 2 变体 + E Path Beat 双缓解）。</p>
+    <p style="color:var(--muted);font-size:12px;margin:6px 2px 0">🚩 <b>Top 3 VS 风险</b>：(1) <s>G 独白模板 + AI 工作流未验证</s> <b style="color:var(--done)">✅ MITIGATED 2026-05-19</b>（VS1-01 CD PASS · 5 段样稿 + 反战温度 4 落点 + Layer 标记 + 信息密度梯度）· (2) <s>暖光 shader 在 Godot 4.6 实测</s> <b style="color:var(--done)">✅ MITIGATED 2026-05-20</b>（VS1-02 PASS · CanvasModulate + Light2D + WorldEnv glow 跑通 · 4.6 glow baseline 锁定 · 4 finding · Steam Deck profiling 降级为 ADR-0014 follow-up）· (3) Route Planning 在 Path Beat 替代下空洞感（LowMed/Med · 已由 D 2 变体 + E Path Beat 双缓解）。</p>
   </section>
 
   <section>
