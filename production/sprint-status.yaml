@@ -6,18 +6,18 @@ goal: "消除 VS Top 2 风险（G 独白样稿 + E 暖光 shader spike），打�
 start: "2026-05-20"
 end: "2026-06-02"
 generated: "2026-05-19"
-updated: "2026-05-19"
+updated: "2026-05-20"
 
 stories:
   - id: "VS1-01"
     name: "G 独白样稿验证（5 段）"
     file: "production/stories/vs1-01-monologue-samples.md"
     priority: must-have
-    status: ready-for-dev
+    status: done
     owner: "writer + narrative-director"
     estimate_days: 3.0
     blocker: ""
-    completed: ""
+    completed: "2026-05-19"
 
   - id: "VS1-02"
     name: "E 暖光 shader spike（Godot 4.6 Forward+）"
@@ -33,11 +33,11 @@ stories:
     name: "ADR-0013 AccessKit verification spike"
     file: "production/stories/vs1-03-accesskit-spike.md"
     priority: must-have
-    status: ready-for-dev
+    status: done
     owner: "godot-specialist"
     estimate_days: 1.0
     blocker: ""
-    completed: ""
+    completed: "2026-05-20"
 
   - id: "VS1-04"
     name: "CI 首次绿（gdUnit4-action）"

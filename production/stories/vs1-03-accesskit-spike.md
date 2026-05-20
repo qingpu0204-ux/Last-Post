@@ -5,7 +5,7 @@
 | Type | Integration |
 | Priority | Must Have |
 | Estimate | 1.0 工作日（8h spike） |
-| Status | ready-for-dev |
+| Status | done ✅ 2026-05-20 |
 | Owner | godot-specialist |
 | Sprint | 1 |
 | Dependencies | — |

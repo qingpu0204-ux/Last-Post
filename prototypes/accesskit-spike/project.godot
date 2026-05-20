@@ -1,0 +1,15 @@
+; AccessKit verification spike — VS1-03
+; Godot 4.6 minimal subproject (isolated from main project)
+
+config_version=5
+
+[application]
+
+config/name="AccessKit Spike (VS1-03)"
+config/description="Verify ADR-0013 D-4 AccessKit API assumptions on Godot 4.6."
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.6", "Forward Plus")
+
+[rendering]
+
+renderer/rendering_method="forward_plus"

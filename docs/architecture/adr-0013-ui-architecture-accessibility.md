@@ -3,6 +3,8 @@
 ## Status
 Accepted (2026-05-19 — 属性名 `accessibility_*` 已由用户在 Godot 4.6 Inspector 实测确认；enum 路径 `DisplayServer.AccessibilityRole.ROLE_*` 留待 implementation story 启动时由 godot-specialist 在脚本编辑器自动补全中最终确认，详见 Verification Required #4)
 
+**Amendment 2026-05-20 (VS1-03 spike)**: D-4 verification 完成 → 8 处 amendment 已应用（A1-A8）。**关键修正**：`Control.accessibility_role` 属性不存在；role 由 Control 子类硬编码上报。详见 `docs/spikes/accesskit-godot-4.6.md` 与 Verification Required #4。
+
 ## Date
 2026-05-18
 
@@ -14,8 +16,8 @@ Accepted (2026-05-19 — 属性名 `accessibility_*` 已由用户在 Godot 4.6 I
 | **Domain** | UI (Control nodes, Theme, Focus management, Accessibility) |
 | **Knowledge Risk** | HIGH — 4.5/4.6 post-LLM-cutoff; 本 ADR 显式依赖 4.6 dual-focus system + 4.5 AccessKit + 4.5 FoldableContainer |
 | **References Consulted** | `docs/engine-reference/godot/VERSION.md`, `docs/engine-reference/godot/modules/ui.md`, `breaking-changes.md` (UI dual-focus 4.6 / AccessKit 4.5 / FoldableContainer 4.5), `design/accessibility-requirements.md` (Standard tier 承诺) |
-| **Post-Cutoff APIs Used** | (1) Godot 4.6 dual-focus: `Control.focus_mode` 区分 mouse/touch 与 keyboard/gamepad，两者可同时激活在不同 Control 上；(2) Godot 4.5 AccessKit: `Control.accessibility_name` / `Control.accessibility_role` / `Control.accessibility_description` 属性暴露给 OS 屏幕阅读器；role 枚举为 `DisplayServer.AccessibilityRole`，值前缀 `ROLE_`（详见 D-4 验证 note）；(3) Godot 4.5 FoldableContainer: 新 UI 节点用于可折叠章节（accordion 风格）；(4) Theme.set_font_size() / Theme.set_color() 4.0+ 稳定 API。**修正 (specialist fix)**: F8 InputAbstraction 必须为 Node autoload（extends Node），不可用 extends Object + static func _input() — 引擎只对场景树 Node 成员调用 _input() 虚方法 |
-| **Verification Required** | (1) BLOCKING `tests/unit/ui/test_focus_router.gd` — FocusRouter 基类响应 F8.focus_mode_changed 正确切换 Control.focus_mode；(2) BLOCKING `tests/unit/ui/test_theme_variants.gd` — 3 套 Theme (75%/100%/150%) 字号比例正确、对比度通过 WCAG AA；(3) BLOCKING `tests/unit/ui/test_accesskit_menu.gd` — 全 menu Control 节点 accessibility_name 非空、accessibility_role 正确；(4) BLOCKING (architecture-review v11) godot-specialist 在 Godot 4.6 编辑器中验证 D-4 AccessKit API 命名（`Control.accessibility_name` 属性 + `DisplayServer.AccessibilityRole.ROLE_BUTTON` 是否实存）；(5) MANUAL Steam Deck 7" 实机测试 — 100% Theme 字号 1m 距离可读；(6) MANUAL 屏幕阅读器测试 — NVDA/Narrator 可导航全 menu |
+| **Post-Cutoff APIs Used** | (1) Godot 4.6 dual-focus: `Control.focus_mode` 区分 mouse/touch 与 keyboard/gamepad，两者可同时激活在不同 Control 上；(2) Godot 4.5 AccessKit: `Control.accessibility_name` / `Control.accessibility_description` / `Control.accessibility_live` + 4 个 `*_by_nodes` 关系属性 7 项总计暴露给 OS 屏幕阅读器（role 由 Control 子类硬编码，无 user property — 详见 D-4 与 spike report）；(3) Godot 4.5 FoldableContainer: 新 UI 节点用于可折叠章节（accordion 风格）；(4) Theme.set_font_size() / Theme.set_color() 4.0+ 稳定 API。**修正 (specialist fix)**: F8 InputAbstraction 必须为 Node autoload（extends Node），不可用 extends Object + static func _input() — 引擎只对场景树 Node 成员调用 _input() 虚方法 |
+| **Verification Required** | (1) BLOCKING `tests/unit/ui/test_focus_router.gd` — FocusRouter 基类响应 F8.focus_mode_changed 正确切换 Control.focus_mode；(2) BLOCKING `tests/unit/ui/test_theme_variants.gd` — 3 套 Theme (75%/100%/150%) 字号比例正确、对比度通过 WCAG AA；(3) BLOCKING `tests/unit/ui/test_accesskit_menu.gd` — 全 menu Control 节点 `accessibility_name` 非空且经 `tr()` 翻译；控件子类正确（Button / Label / LineEdit / etc. — role 由子类自动报告，无 user property，**禁止断言 `accessibility_role`**）；(4) ✅ VERIFIED 2026-05-20 (VS1-03 spike) — godot-specialist 在 Godot 4.6.2-stable build `71f334935` 通过 `prototypes/accesskit-spike` 验证：`Control.accessibility_name` 真实存在且 Windows Narrator 端到端可读；`DisplayServer.AccessibilityRole` 46 个 ROLE_* 枚举值实存，但 **Control 不暴露 `accessibility_role` 属性**，role 由子类硬编码（详见 `docs/spikes/accesskit-godot-4.6.md`）；(5) MANUAL Steam Deck 7" 实机测试 — 100% Theme 字号 1m 距离可读；(6) MANUAL 屏幕阅读器测试 — NVDA/Narrator 可导航全 menu |
 
 ## ADR Dependencies
 
@@ -33,7 +35,7 @@ Accepted (2026-05-19 — 属性名 `accessibility_*` 已由用户在 Godot 4.6 I
 项目需要 UI 架构决策覆盖 5 个关键问题：
 
 1. **Godot 4.6 dual-focus 系统** — mouse/touch focus 与 keyboard/gamepad focus 现在分离，两者可同时激活在不同 Control 上。项目需键鼠主 + 手柄 partial 支持（technical-preferences + accessibility-requirements.md），必须显式建模两类 focus 切换。
-2. **AccessKit menu 屏阅集成** — accessibility-requirements.md 承诺 Standard tier + above-tier AccessKit（Godot 4.5+ 原生免费）。需决定：哪些 Control 节点暴露 accessible_name/role，如何在 _ready() 中填充。
+2. **AccessKit menu 屏阅集成** — accessibility-requirements.md 承诺 Standard tier + above-tier AccessKit（Godot 4.5+ 原生免费）。需决定：哪些 Control 节点暴露 `accessibility_name`（role 由子类自动报告），如何在 _ready() 中填充。
 3. **Theme 共享策略** — 22 MVP 系统中 5 个 UI 系统（#17 Journal / #18 Route Map / #19 Framework / #9 Audio settings / #7 Save/Load UI）。需决定：单一全局 Theme vs per-screen 独立 Theme。
 4. **字号/对比度/缩放 a11y 实现** — accessibility-requirements.md 承诺：menu 24px / subtitle 32px / Journal 28px @ 1080p；对比度 4.5:1 (AA) / 7:1 (AAA)；UI scaling 75-150%。需决定：Theme 基础字号 + scale 缩放 vs 运行时 Theme 修改 vs 预生成多套 Theme。
 5. **FoldableContainer 使用** — Godot 4.5 新增 accordion 风格可折叠容器。accessibility-requirements.md 未强制但 engine-reference 推荐用于 settings menu 章节。需决定：是否采用、用在哪些 UI。
@@ -64,7 +66,7 @@ Accepted (2026-05-19 — 属性名 `accessibility_*` 已由用户在 Godot 4.6 I
 - UI scaling：75-150%，默认 100%；HUD 与 menu 独立缩放
 - 色盲模式：3 模式（Protanopia / Deuteranopia / Tritanopia）+ 非色唯一指示器审计
 - 全输入重映射：keyboard/mouse + gamepad 独立重映射
-- AccessKit menu 屏阅：全 menu Control 节点 accessibility_name + accessibility_role
+- AccessKit menu 屏阅：全 menu Control 节点 `accessibility_name`（role 由 Control 子类自动报告）
 - FoldableContainer：settings menu 可折叠章节（above-Standard，引擎推荐）
 - Dual-focus：mouse hover 与 keyboard/gamepad focus 分离，两者可同时激活
 
@@ -208,13 +210,14 @@ static func get_current_variant() -> ThemeVariant:
 
 ### D-4: AccessKit 集成 — 全 Menu Control 节点
 
-**决策**：全 menu Control 节点在 _ready() 中填充 accessibility_name + accessibility_role。
+**决策**：全 menu Control 节点在 `_ready()` 中填充 `accessibility_name`（强制经 `tr()` 翻译）；可选 `accessibility_description` / `accessibility_live` / 4 个 `*_by_nodes` 关系属性。**Role 由 Control 子类自动报告，无需也无法 override**（Button → ROLE_BUTTON、Label → ROLE_STATIC_TEXT、LineEdit → ROLE_TEXT_FIELD —— 实测 2026-05-20）。
 
-> **API Verification Note (2026-05-19, architecture-review v11)**: AccessKit 是 Godot 4.5+ 新增 API，在 LLM 训练 cutoff 之后，agent 双 specialist 对具体 enum 命名给出冲突结论。本 ADR 采纳 Godot 内置 PR (#90867 "Add AccessKit") 的最终合入命名：
-> - **Control 属性**：`accessibility_name`、`accessibility_role`（前缀 `accessibility_` 与 `accessibility_live`、`accessibility_description` 一致；不是 `accessible_name`）
-> - **Role 枚举**：`DisplayServer.AccessibilityRole`，值前缀 `ROLE_`（如 `ROLE_BUTTON`、`ROLE_MENU`、`ROLE_GROUP`）— 与 Godot 其他 DisplayServer 嵌套 enum 命名约定一致（如 `DisplayServer.WindowFlags`）
-> - **实施前确认**：实现 story 启动时必须由 godot-specialist 在实际 Godot 4.6 编辑器中验证一次（Inspector 中 Control 节点是否暴露 `accessibility_name` 属性 + `DisplayServer.AccessibilityRole.ROLE_BUTTON` 是否可解析）；如不一致按真实 API 更新此节并附 specialist 证据
-> — architecture-review v11 unblock 决议
+> **API Verified (2026-05-20, VS1-03 spike)**: 经 `prototypes/accesskit-spike` 在 Godot 4.6.2-stable build `71f334935` 实测（详见 `docs/spikes/accesskit-godot-4.6.md`）：
+> - **Control 真实暴露 7 个 `accessibility_*` 属性**：`accessibility_name`（String）、`accessibility_description`（String）、`accessibility_live`（int: Off/Polite/Assertive）、`accessibility_controls_nodes` / `accessibility_described_by_nodes` / `accessibility_labeled_by_nodes` / `accessibility_flow_to_nodes`（NodePath[]）
+> - **`accessibility_role` 不存在于 Control**：role 由 Control 子类（Button / Label / LineEdit / ...）在引擎 C++ 层硬编码上报。游戏代码**无法也无需** override；`set("accessibility_role", ...)` 是静默 no-op
+> - **`DisplayServer.AccessibilityRole` 枚举确实公开（46 个值）**，但用途是 `DisplayServer.window_set_*` 等窗口级 API + 引擎内部子类声明，**不通过 Control 属性暴露给游戏代码**
+> - **ROLE_LABEL / ROLE_GROUP 不存在**：实际值分别为 `ROLE_STATIC_TEXT` (=4) 和（推测）`ROLE_CONTAINER` (=5) / `ROLE_PANEL` (=6)
+> - **`tr()` 翻译强制**：Windows Narrator 字面朗读 `accessibility_name` 字符串原值（下划线被读为 "underscore"），未翻译的 i18n key 直接导致屏阅器乱码
 
 ```gdscript
 # 示例：res://ui/main_menu.gd
@@ -225,18 +228,19 @@ func _ready() -> void:
     _setup_accesskit()
 
 func _setup_accesskit() -> void:
+    # Role 由 Button / Label / LineEdit 子类自动报告 — 不要手动设置（属性不存在）
     %StartButton.accessibility_name = tr("MENU_START_GAME")
-    %StartButton.accessibility_role = DisplayServer.AccessibilityRole.ROLE_BUTTON
     %ContinueButton.accessibility_name = tr("MENU_CONTINUE")
-    %ContinueButton.accessibility_role = DisplayServer.AccessibilityRole.ROLE_BUTTON
     self.accessibility_name = tr("MENU_MAIN_TITLE")
-    self.accessibility_role = DisplayServer.AccessibilityRole.ROLE_MENU
+    # 可选：屏阅器用户请求详情时读 description
+    %StartButton.accessibility_description = tr("MENU_START_GAME_DESC")
 ```
 
 **契约**：
-- 全 Button/LineEdit/Slider/CheckBox 必须有 `accessibility_name`（tr() 国际化 key）+ `accessibility_role`
+- 全 Button/LineEdit/Slider/CheckBox 必须有 `accessibility_name`（**强制经 `tr()` 国际化** —— 屏阅器字面朗读原始字符串，未翻译的 i18n key 会被读出下划线）
 - Container 节点（VBoxContainer 等）若作为逻辑分组需 `accessibility_name`
-- FoldableContainer 自动暴露 `accessibility_role = ROLE_GROUP`（Godot 4.5 内置默认）
+- **Role 由 Control 子类自动报告，禁止手动赋值** —— `Control.accessibility_role` 属性不存在；任何 `set("accessibility_role", ...)` 是静默 no-op
+- FoldableContainer 的自动 role 真实值待 D-5 实作时另测（候选 `ROLE_CONTAINER` / `ROLE_PANEL`；**非 `ROLE_GROUP` —— 该值不存在**）
 
 ### D-5: FoldableContainer 使用 — Settings 章节
 
@@ -299,10 +303,16 @@ enum ThemeVariant { SCALE_75, SCALE_100, SCALE_150 }
 static func load_theme(screen_name: String, variant: ThemeVariant) -> Theme
 static func get_current_variant() -> ThemeVariant
 
-# AccessKit (Godot 4.5+ Control 属性)
-Control.accessible_name: String
-Control.accessible_role: AccessibilityRole
-Control.accessible_description: String  # 可选
+# AccessKit (Godot 4.6 Control 属性 — 实测 2026-05-20，详见 docs/spikes/accesskit-godot-4.6.md)
+Control.accessibility_name: String                    # ARIA 主标签（必填，强制 tr() 翻译）
+Control.accessibility_description: String             # 扩展描述（可选）
+Control.accessibility_live: int                       # Off=0 / Polite=1 / Assertive=2 — ARIA live region
+Control.accessibility_controls_nodes: NodePath[]      # aria-controls 关系
+Control.accessibility_described_by_nodes: NodePath[]  # aria-describedby 关系
+Control.accessibility_labeled_by_nodes: NodePath[]    # aria-labelledby 关系
+Control.accessibility_flow_to_nodes: NodePath[]       # 屏阅器朗读流向覆写
+# Role 不在 Control 属性中：由子类（Button / Label / LineEdit / ...）硬编码上报
+# DisplayServer.AccessibilityRole 枚举公开但仅供窗口级 API 用，46 个 ROLE_* 值
 ```
 
 ## Alternatives Considered
@@ -330,7 +340,7 @@ Control.accessible_description: String  # 可选
 
 ### Alternative 4: 跳过 AccessKit（仅满足 Standard tier 最低要求）
 
-- **Description**: 不集成 AccessKit；accessible_name/role 全部不填；仅依赖 menu 字号 + 对比度满足 Standard tier
+- **Description**: 不集成 AccessKit；`accessibility_name` 全部不填；仅依赖 menu 字号 + 对比度满足 Standard tier
 - **Pros**: 实现工作量减少（每 screen 省 ~30 行 _setup_accesskit 代码）
 - **Cons**: 放弃 above-Standard 承诺；屏幕阅读器用户无法导航 menu；与 accessibility-requirements.md L41 "AccessKit menu 屏阅（Above-Standard in-scope）" 直接冲突
 - **Rejection Reason**: 上一步刚承诺 above-Standard AccessKit，本 ADR 不应回退；集成成本极低（Godot 4.5+ 原生免费）
@@ -349,7 +359,7 @@ Control.accessible_description: String  # 可选
 
 - Asset 膨胀：5 screens × 3 Theme variants = 15 个 .tres 文件需维护（字号/对比度同步修改成本）
 - FocusRouter 继承强制：未来若 UI screen 需用 PanelContainer / Window 等非 Control 根节点，需重构（缓解：本项目 UI 全为 Control 根，无此场景）
-- AccessKit accessible_name 填充工作量：每 UI screen ~30 行 _setup_accesskit 样板代码（缓解：可在 P1 UI Framework 提供 helper 函数 setup_button_accesskit(button, key, role)）
+- AccessKit `accessibility_name` 填充工作量：每 UI screen ~30 行 _setup_accesskit 样板代码（缓解：可在 P1 UI Framework 提供 helper 函数 setup_button_accesskit(button, key)）
 - UI scaling 不支持运行时热切换：玩家改 UI Scale 后需重进 menu 生效（accessibility-requirements.md L76 接受此 trade-off）
 
 ### Risks
@@ -369,12 +379,12 @@ Control.accessible_description: String  # 可选
 |------------|-------------|--------------------------|
 | systems-index #19 UI Framework | 共享 UI 框架，所有 screen 复用 | FocusRouter 基类 + ThemeLoader 静态类作为共享框架（D-2, D-3） |
 | systems-index #17 Journal Book UI | 28px 文本（叙事核心载体） | journal_100.tres 28px base + 3 缩放变体（D-3） |
-| systems-index #18 Route Map UI | 节点色码需 shape 备份（色盲安全） | AccessKit accessible_name 暴露节点状态 + Theme 色码不依赖（D-4） |
+| systems-index #18 Route Map UI | 节点色码需 shape 备份（色盲安全） | AccessKit `accessibility_name` 暴露节点状态 + Theme 色码不依赖（D-4） |
 | systems-index #3 Input Abstraction | Dual-focus 抽象 | F8 FocusMode enum + focus_mode_changed signal（D-1） |
 | accessibility-requirements.md Visual | 字号 24/28/32px @ 1080p + 4.5:1/7:1 对比度 | 3 套 Theme 预生成，每套硬编码字号 + 对比度（D-3） |
 | accessibility-requirements.md Visual | UI scaling 75-150% | ThemeVariant SCALE_75/100/150 三档预生成（D-3） |
 | accessibility-requirements.md Motor | 全输入重映射 + Steam Deck 手柄完整可玩 | F8 FocusMode.KEYBOARD_GAMEPAD + FocusRouter 自动 grab_focus（D-1, D-2） |
-| accessibility-requirements.md Platform | Godot 4.5 AccessKit menu 屏阅 | 全 menu Control 节点 accessible_name + accessible_role（D-4） |
+| accessibility-requirements.md Platform | Godot 4.5 AccessKit menu 屏阅 | 全 menu Control 节点 `accessibility_name`（role 由子类自动报告）（D-4） |
 | accessibility-requirements.md Per-Feature Matrix UI Framework | dual-focus + Theme + a11y | 本 ADR D-1..D-5 全覆盖 |
 
 ## Performance Implications
@@ -415,7 +425,7 @@ Control.accessible_description: String  # 可选
 
 - ADR-0002 Autoload Load Order — F6 GameFlow._ready() 启动 F8.init()
 - ADR-0003 Priority Listener Bus — F8.focus_mode_changed signal 通过 bus 分发
-- ADR-0011 Content/i18n Pipeline — accessible_name 使用 tr() 国际化 key
+- ADR-0011 Content/i18n Pipeline — `accessibility_name` 强制使用 tr() 国际化 key（屏阅器字面朗读，未翻译会读出下划线）
 - design/accessibility-requirements.md — Standard tier 工程承诺源
 - architecture.md §5.7 F8 Input Abstraction Provisional 接口 — 本 ADR 锁定为正式
 - architecture.md §5.10 Engine API 风险汇总 — 本 ADR 覆盖 dual-focus / AccessKit / FoldableContainer 3 项 HIGH risk
