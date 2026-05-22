@@ -165,3 +165,34 @@ func test_lag_spike_crosses_warning_and_pulse_in_one_frame() -> void:
 	_dm._process(1.0)
 	assert_bool(_dm._late_night_warning_emitted).is_true()
 	assert_bool(_dm._late_night_pulse_emitted).is_true()
+
+
+# === VS2-03: DayManager lifecycle tests ===
+
+func test_day_started_signal_parameter_is_next_day() -> void:
+	_dm.day_started.connect(func(d: int) -> void: _phase_emissions.append(["started", d]))
+	_dm._on_player_depart()
+	assert_int(_dm.current_day).is_equal(2)
+	assert_array(_phase_emissions[0]).is_equal(["started", 2])
+
+func test_day_ended_signal_parameter_is_current_day() -> void:
+	_dm._current_day = 3
+	_dm.day_ended.connect(func(d: int) -> void: _phase_emissions.append(["ended", d]))
+	_dm._on_player_write_journal()
+	assert_array(_phase_emissions[0]).is_equal(["ended", 3])
+
+func test_write_journal_non_last_day_emits_day_ended_only() -> void:
+	_dm._current_day = 5
+	_dm.day_ended.connect(func(_d: int) -> void: _phase_emissions.append("day_ended"))
+	_dm.season_ended.connect(func(_s: int) -> void: _phase_emissions.append("season_ended"))
+	_dm._on_player_write_journal()
+	assert_array(_phase_emissions).contains("day_ended")
+	assert_array(_phase_emissions).not_contains("season_ended")
+
+func test_write_journal_freezes_time_advancement() -> void:
+	_dm._is_day_active = true
+	_dm._on_player_write_journal()
+	var secs_before: int = _dm.in_game_seconds
+	_dm._process(1.0)
+	assert_bool(_dm._is_day_active).is_false()
+	assert_int(_dm.in_game_seconds).is_equal(secs_before)
