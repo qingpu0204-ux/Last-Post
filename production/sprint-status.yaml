@@ -6,7 +6,7 @@ goal: "扩全 A 信件 9 状态 + B DayManager 精修 + F Resident Profile 补�
 start: "2026-05-20"
 end: "2026-06-02"
 generated: "2026-05-20"
-updated: "2026-05-20"
+updated: "2026-05-22"
 
 stories:
   - id: "VS2-01"
@@ -33,78 +33,78 @@ stories:
     name: "B DayManager 生命周期对齐"
     file: "production/stories/vs2-03-daymanager-lifecycle.md"
     priority: must-have
-    status: backlog
+    status: done
     owner: "godot-gdscript-specialist"
     estimate_days: 0.5
     blocker: ""
-    completed: ""
+    completed: "2026-05-20"
 
   - id: "VS2-04"
     name: "F Resident Profile GDD VS1-01 findings 回填"
     file: "production/stories/vs2-04-resident-profile-update.md"
     priority: must-have
-    status: backlog
+    status: done
     owner: "game-designer + narrative-director"
     estimate_days: 1.5
     blocker: ""
-    completed: ""
+    completed: "2026-05-20"
 
   - id: "VS2-05"
     name: "E 最小可走场景原型（家→路径→1户门口）"
     file: "production/stories/vs2-05-walkable-scene-prototype.md"
     priority: must-have
-    status: backlog
+    status: done
     owner: "godot-specialist + godot-gdscript-specialist"
     estimate_days: 2.0
     blocker: ""
-    completed: ""
+    completed: "2026-05-21"
 
   - id: "VS2-06"
     name: "UX §5.2 对话焦点流展开"
     file: "production/stories/vs2-06-dialogue-focus-flow.md"
     priority: should-have
-    status: backlog
-    owner: "game-designer + ux-designer"
+    status: done
+    owner: "ux-designer + godot-gdscript-specialist"
     estimate_days: 1.0
     blocker: ""
-    completed: ""
+    completed: "2026-05-21"
 
   - id: "VS2-07"
     name: "E Player Controller 输入抽象层"
     file: "production/stories/vs2-07-input-abstraction.md"
     priority: should-have
-    status: backlog
-    owner: "godot-specialist"
+    status: done
+    owner: "godot-specialist + godot-gdscript-specialist"
     estimate_days: 1.0
     blocker: ""
-    completed: ""
+    completed: "2026-05-21"
 
   - id: "VS2-08"
     name: "A LetterDataSystem 骨架"
     file: "production/stories/vs2-08-letter-data-system.md"
     priority: should-have
-    status: backlog
+    status: done
     owner: "godot-gdscript-specialist"
     estimate_days: 1.0
     blocker: ""
-    completed: ""
+    completed: "2026-05-20"
 
   - id: "VS2-09"
     name: "C Save/Load 1 槽最小实现"
     file: "production/stories/vs2-09-save-load.md"
     priority: nice-to-have
-    status: backlog
+    status: done
     owner: "godot-gdscript-specialist"
     estimate_days: 1.0
     blocker: ""
-    completed: ""
+    completed: "2026-05-22"
 
   - id: "VS2-10"
     name: "ADR-0014 Steam Deck profiling 初步"
     file: "production/stories/vs2-10-steam-deck-profiling.md"
     priority: nice-to-have
-    status: backlog
+    status: done
     owner: "performance-analyst"
     estimate_days: 1.0
     blocker: ""
-    completed: ""
+    completed: "2026-05-22"
