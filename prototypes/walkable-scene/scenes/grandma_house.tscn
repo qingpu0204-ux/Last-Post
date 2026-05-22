@@ -1,0 +1,179 @@
+; VS2-05 · GRANDMA_HOUSE — 老奶奶家门口
+; 960×540 viewport · 深褐底 + 门口 trigger zone + 左侧 exit_zone → STREET
+
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://scripts/player_controller.gd" id="PlayerScript"]
+[ext_resource type="Script" path="res://scripts/exit_zone.gd" id="ExitScript"]
+[ext_resource type="Script" path="res://scripts/scene_spawn.gd" id="SpawnScript"]
+[ext_resource type="Script" path="res://scripts/door_trigger.gd" id="DoorScript"]
+
+[sub_resource type="Environment" id="Env_glow"]
+background_mode = 3
+glow_enabled = true
+glow_intensity = 1.0
+glow_strength = 0.8
+glow_bloom = 0.2
+glow_blend_mode = 1
+glow_hdr_threshold = 0.85
+glow_hdr_scale = 2.0
+tonemap_mode = 2
+tonemap_exposure = 1.0
+
+[sub_resource type="RectangleShape2D" id="ExitShape"]
+size = Vector2(64, 540)
+
+[sub_resource type="RectangleShape2D" id="PlayerShape"]
+size = Vector2(24, 48)
+
+[sub_resource type="RectangleShape2D" id="GroundShape"]
+size = Vector2(960, 16)
+
+[sub_resource type="RectangleShape2D" id="DoorTriggerShape"]
+size = Vector2(80, 120)
+
+[node name="GrandmaHouse" type="Node2D"]
+script = ExtResource("SpawnScript")
+spawn_from_left = NodePath("SpawnFromLeft")
+spawn_from_right = NodePath("SpawnFromLeft")
+spawn_default = NodePath("SpawnFromLeft")
+locations_from_left = Array[int]([1])
+
+[node name="SpawnFromLeft" type="Marker2D" parent="."]
+position = Vector2(120, 480)
+
+[node name="CanvasModulate" type="CanvasModulate" parent="."]
+color = Color(0.38, 0.32, 0.28, 1)
+
+[node name="WorldEnv" type="WorldEnvironment" parent="."]
+environment = SubResource("Env_glow")
+
+[node name="Background" type="ColorRect" parent="."]
+offset_right = 960.0
+offset_bottom = 540.0
+color = Color(0.169, 0.137, 0.098, 1)
+
+[node name="HouseWall" type="ColorRect" parent="."]
+offset_left = 280.0
+offset_top = 80.0
+offset_right = 680.0
+offset_bottom = 512.0
+color = Color(0.22, 0.18, 0.14, 1)
+
+[node name="DoorFrame" type="ColorRect" parent="."]
+offset_left = 400.0
+offset_top = 280.0
+offset_right = 560.0
+offset_bottom = 512.0
+color = Color(0.30, 0.25, 0.20, 1)
+
+[node name="DoorPanel" type="ColorRect" parent="."]
+offset_left = 408.0
+offset_top = 288.0
+offset_right = 552.0
+offset_bottom = 504.0
+color = Color(0.35, 0.28, 0.22, 1)
+
+[node name="DoorHandle" type="ColorRect" parent="."]
+offset_left = 530.0
+offset_top = 380.0
+offset_right = 544.0
+offset_bottom = 396.0
+color = Color(0.7, 0.6, 0.4, 1)
+
+[node name="DoorLight" type="PointLight2D" parent="."]
+position = Vector2(480, 400)
+energy = 0.8
+color = Color(1, 0.85, 0.55, 1)
+texture_scale = 1.0
+
+[node name="Ground" type="StaticBody2D" parent="."]
+position = Vector2(480, 520)
+
+[node name="CollisionShape" type="CollisionShape2D" parent="Ground"]
+shape = SubResource("GroundShape")
+
+[node name="GroundVisual" type="ColorRect" parent="."]
+offset_left = 0.0
+offset_top = 512.0
+offset_right = 960.0
+offset_bottom = 540.0
+color = Color(0.12, 0.10, 0.07, 1)
+
+[node name="LeftWall" type="StaticBody2D" parent="."]
+position = Vector2(0, 270)
+
+[node name="CollisionShape" type="CollisionShape2D" parent="LeftWall"]
+shape = SubResource("GroundShape")
+
+[node name="RightWall" type="StaticBody2D" parent="."]
+position = Vector2(960, 270)
+
+[node name="CollisionShape" type="CollisionShape2D" parent="RightWall"]
+shape = SubResource("GroundShape")
+
+[node name="Player" type="CharacterBody2D" parent="."]
+position = Vector2(160, 480)
+script = ExtResource("PlayerScript")
+group = "player"
+
+[node name="CollisionShape" type="CollisionShape2D" parent="Player"]
+shape = SubResource("PlayerShape")
+
+[node name="Body" type="ColorRect" parent="Player"]
+offset_left = -12.0
+offset_top = -48.0
+offset_right = 12.0
+offset_bottom = 0.0
+color = Color(0.4, 0.3, 0.2, 1)
+
+[node name="WarmGlow" type="ColorRect" parent="Player"]
+offset_left = -16.0
+offset_top = -4.0
+offset_right = 16.0
+offset_bottom = 4.0
+color = Color(1, 0.804, 0.353, 0.6)
+
+[node name="DoorTriggerZone" type="Area2D" parent="."]
+position = Vector2(480, 440)
+script = ExtResource("DoorScript")
+prompt_label_path = NodePath("DoorPrompt")
+
+[node name="CollisionShape" type="CollisionShape2D" parent="DoorTriggerZone"]
+shape = SubResource("DoorTriggerShape")
+
+[node name="DoorLabel" type="Label" parent="DoorTriggerZone"]
+offset_left = -50.0
+offset_top = -90.0
+offset_right = 50.0
+offset_bottom = -70.0
+text = "[老奶奶门口]"
+horizontal_alignment = 1
+
+[node name="DoorPrompt" type="Label" parent="DoorTriggerZone"]
+offset_left = -160.0
+offset_top = -130.0
+offset_right = 160.0
+offset_bottom = -100.0
+text = "按 E 敲门（dialogue 待 VS2-08+ 实装）"
+horizontal_alignment = 1
+modulate = Color(1, 0.95, 0.7, 1)
+
+[node name="ExitToStreet" type="Area2D" parent="."]
+position = Vector2(20, 450)
+script = ExtResource("ExitScript")
+target_location_id = 1
+
+[node name="CollisionShape" type="CollisionShape2D" parent="ExitToStreet"]
+shape = SubResource("ExitShape")
+
+[node name="Label" type="Label" parent="ExitToStreet"]
+offset_left = -40.0
+offset_top = -20.0
+offset_right = 40.0
+offset_bottom = 0.0
+text = "← 街道"
+horizontal_alignment = 1
+
+[node name="Camera" type="Camera2D" parent="."]
+position = Vector2(480, 270)

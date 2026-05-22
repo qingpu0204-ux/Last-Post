@@ -1,0 +1,160 @@
+; VS2-05 · FAMILY_HOME — 家内场景
+; 960×540 viewport · 深褐底 + 暖光窗户 PointLight2D + 玩家 spawn + 右侧 exit_zone
+; Art-bible §4.1 取色：墙 #2B2319 / 窗光 #FFCD5A / 窗框 #4A3C2E
+
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://scripts/player_controller.gd" id="PlayerScript"]
+[ext_resource type="Script" path="res://scripts/exit_zone.gd" id="ExitScript"]
+[ext_resource type="Script" path="res://scripts/scene_spawn.gd" id="SpawnScript"]
+
+[sub_resource type="Gradient" id="Grad_warm"]
+colors = PackedColorArray(1, 0.91, 0.627, 1, 1, 0.804, 0.353, 0.6, 1, 0.6, 0.235, 0.15, 0, 0, 0, 0)
+offsets = PackedFloat32Array(0, 0.35, 0.7, 1)
+
+[sub_resource type="GradientTexture2D" id="GradTex_warm"]
+gradient = SubResource("Grad_warm")
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(1, 0.5)
+width = 512
+height = 512
+
+[sub_resource type="Environment" id="Env_glow"]
+background_mode = 3
+glow_enabled = true
+glow_intensity = 1.2
+glow_strength = 1.0
+glow_bloom = 0.3
+glow_blend_mode = 1
+glow_hdr_threshold = 0.85
+glow_hdr_scale = 2.0
+tonemap_mode = 2
+tonemap_exposure = 1.0
+adjustment_enabled = true
+adjustment_brightness = 1.0
+adjustment_contrast = 1.05
+adjustment_saturation = 1.05
+
+[sub_resource type="RectangleShape2D" id="ExitShape"]
+size = Vector2(64, 540)
+
+[sub_resource type="RectangleShape2D" id="PlayerShape"]
+size = Vector2(24, 48)
+
+[sub_resource type="RectangleShape2D" id="GroundShape"]
+size = Vector2(960, 16)
+
+[sub_resource type="RectangleShape2D" id="WallShape"]
+size = Vector2(16, 540)
+
+[node name="FamilyHome" type="Node2D"]
+script = ExtResource("SpawnScript")
+spawn_from_left = NodePath("SpawnDefault")
+spawn_from_right = NodePath("SpawnFromRight")
+spawn_default = NodePath("SpawnDefault")
+locations_from_right = Array[int]([1])
+
+[node name="SpawnDefault" type="Marker2D" parent="."]
+position = Vector2(160, 480)
+
+[node name="SpawnFromRight" type="Marker2D" parent="."]
+position = Vector2(880, 480)
+
+[node name="CanvasModulate" type="CanvasModulate" parent="."]
+color = Color(0.42, 0.36, 0.32, 1)
+
+[node name="WorldEnv" type="WorldEnvironment" parent="."]
+environment = SubResource("Env_glow")
+
+[node name="Background" type="ColorRect" parent="."]
+offset_right = 960.0
+offset_bottom = 540.0
+color = Color(0.169, 0.137, 0.098, 1)
+
+[node name="WindowFrame" type="ColorRect" parent="."]
+offset_left = 360.0
+offset_top = 120.0
+offset_right = 600.0
+offset_bottom = 320.0
+color = Color(0.29, 0.235, 0.18, 1)
+
+[node name="WindowPane" type="ColorRect" parent="."]
+offset_left = 380.0
+offset_top = 140.0
+offset_right = 580.0
+offset_bottom = 300.0
+color = Color(1, 0.804, 0.353, 1)
+
+[node name="WindowLight" type="PointLight2D" parent="."]
+position = Vector2(480, 220)
+texture = SubResource("GradTex_warm")
+energy = 1.6
+color = Color(1, 0.804, 0.353, 1)
+texture_scale = 1.7
+
+[node name="Ground" type="StaticBody2D" parent="."]
+position = Vector2(480, 520)
+
+[node name="CollisionShape" type="CollisionShape2D" parent="Ground"]
+shape = SubResource("GroundShape")
+
+[node name="GroundVisual" type="ColorRect" parent="."]
+offset_left = 0.0
+offset_top = 512.0
+offset_right = 960.0
+offset_bottom = 540.0
+color = Color(0.12, 0.10, 0.07, 1)
+
+[node name="LeftWall" type="StaticBody2D" parent="."]
+position = Vector2(0, 270)
+
+[node name="CollisionShape" type="CollisionShape2D" parent="LeftWall"]
+shape = SubResource("WallShape")
+
+[node name="RightWall" type="StaticBody2D" parent="."]
+position = Vector2(960, 270)
+
+[node name="CollisionShape" type="CollisionShape2D" parent="RightWall"]
+shape = SubResource("WallShape")
+
+[node name="Player" type="CharacterBody2D" parent="."]
+position = Vector2(160, 480)
+script = ExtResource("PlayerScript")
+group = "player"
+
+[node name="CollisionShape" type="CollisionShape2D" parent="Player"]
+shape = SubResource("PlayerShape")
+
+[node name="Body" type="ColorRect" parent="Player"]
+offset_left = -12.0
+offset_top = -48.0
+offset_right = 12.0
+offset_bottom = 0.0
+color = Color(0.4, 0.3, 0.2, 1)
+
+[node name="WarmGlow" type="ColorRect" parent="Player"]
+offset_left = -16.0
+offset_top = -4.0
+offset_right = 16.0
+offset_bottom = 4.0
+color = Color(1, 0.804, 0.353, 0.6)
+
+[node name="ExitToStreet" type="Area2D" parent="."]
+position = Vector2(940, 450)
+script = ExtResource("ExitScript")
+target_location_id = 1
+
+[node name="CollisionShape" type="CollisionShape2D" parent="ExitToStreet"]
+shape = SubResource("ExitShape")
+
+[node name="Label" type="Label" parent="ExitToStreet"]
+offset_left = -40.0
+offset_top = -20.0
+offset_right = 40.0
+offset_bottom = 0.0
+text = "→ 街道"
+horizontal_alignment = 1
+
+[node name="Camera" type="Camera2D" parent="."]
+position = Vector2(480, 270)
