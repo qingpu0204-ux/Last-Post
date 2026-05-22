@@ -688,3 +688,183 @@ get_relation(sender_id, recipient_id):
 | **Q-RP3**: NG+ 是否会重设全部 resident state（status / scheduled_leaves）？影响 reset_to_initial() 的语义边界。 | game-designer | NG+ MVP 决策时（MVP 不含 NG+，至少 Pre-Production 后期） | 当前判断：NG+ 走完整 reset_to_initial()；保留 schema 的 aliases 兼容旧档名；NG+ 不在 MVP scope |
 | **Q-RP4**: 居民可有的 `theme_tags` 个数下限是否 ≥1（与 letter-data § 3 同款）还是允许 0？目前 schema 写"0–3"允许 0；narrative-director 应回顾。 | narrative-director | 全部 GDD 完成后 narrative pass | 当前 0–3：允许"没有强主题色"的"路人居民"；narrative pass 时可能改为 ≥1 |
 | **Q-RP5**: `RelationEntry.relationship_tone` 6 enum 是否够用？letter-data 同款 enum 已锁，但 resident-profile 写关系矩阵时可能发现不够（如"既敬又怕"复合调）。 | narrative-director | 写第 5 封 letter + 5 条 relation entry 时回顾 | 当前坚持 6 值；不够时增 enum 需走 propagate-design-change 同步 letter-data |
+
+
+---
+
+## MVCS Resident Profiles（最小可写人物集 — VS1-01 锁定）
+
+> **Status**: VS2-04 回填（2026-05-20）
+> **来源**: monologue-samples-s1.md MVCS + monologue M1–M5 意象系统
+> **约束**: 本节所有数据为 design-level 冻结值，实现期转为 data/residents/*.tres + content/residents/*_zh.md
+
+### MVCS 居民总表
+
+| # | id | display_name_key | home_location | status | leaves_day | leaves_trigger_by_letter | theme_tags |
+|---|---|---|---|---|---|---|---|
+| 1 | ayan | resident.ayan.name | LocationID.LI_HOUSE_DOOR | present | -1 | -- | warm_light, threshold |
+| 2 | ayan_friend | resident.ayan_friend.name | LocationID.ABROAD | left | -1 | -- | distance, separation |
+| 3 | grandma | resident.grandma.name | LocationID.GRANDMA_HOUSE | present | -1 | -- | vegetable_garden, illiteracy |
+| 4 | grandson | resident.grandson.name | LocationID.FRONT_LINE | left | -1 | -- | letter, youth |
+| 5 | wife | resident.wife.name | LocationID.ABANDONED_HOUSE | left | -1 | -- | absence |
+| 6 | husband | resident.husband.name | LocationID.FRONT_LINE | left | -1 | -- | apology, birthday |
+
+> **LocationID 备注**: ABANDONED_HOUSE / GRANDMA_HOUSE / ABROAD / FRONT_LINE 为 MVCS 阶段提议值，标注为 **Proposed — scene-management D2 待锁定**。其中 ABROAD / FRONT_LINE 为叙事性 Location（非可行走场景），scene-management 实现时需决定：(a) 作为 LocationID enum 值但无 walking 场景映射（仅作空间标记），或 (b) 用 home_location = POST_OFFICE 兜底，非行走居民不参与 Route Planning。**Open Question Q-RP6**。
+
+### Profile 详细字段
+
+#### 1. 阿岩（ayan）
+
+| 字段 | 值 |
+|---|---|
+| **id** | ayan |
+| **display_name_key** | resident.ayan.name → 解析为 "阿岩" |
+| **home_location** | LocationID.LI_HOUSE_DOOR（scene-management D2 已声明） |
+| **status** | present |
+| **subtext_about_them_key**（≥40 字） | 阿岩在半扇门后面活了很多年，腿被打断以后更是。他不跟人说话，也不请人进门。但每次我去送信，门会开一寸。不是为了让我进来，是为了让我知道他还活着。他倒卖物资，什么值钱卖什么，唯独那盏灯——他从来不卖。屋里那盏灯，永远亮着。 |
+| **writer_voice_note_key**（≥30 字） | 说话极简，常用反问句；语气硬但不带恶意。偶尔沉默比开口更有重量。 |
+| **key_image_keys** | half_door, broken_leg, inside_light |
+| **theme_tags** | warm_light, threshold |
+| **family_relations** | 空（独居；发小在海外） |
+| **leaves_day** | -1（永久居民） |
+| **leaves_trigger_by_letter** | 空 |
+| **leave_reason_key** | — |
+| **arc_id** | 空（独立弧） |
+| **emotional_tone** | wistful（怅惘）— 与信 1 emotional_tone 一致 |
+
+#### 2. 阿岩的发小（ayan_friend）
+
+| 字段 | 值 |
+|---|---|
+| **id** | ayan_friend |
+| **display_name_key** | resident.ayan_friend.name → 解析为 "阿岩的发小" |
+| **home_location** | LocationID.ABROAD（**Proposed — 非可行走叙事标记**） |
+| **status** | left（已逃亡国外） |
+| **subtext_about_them_key**（≥40 字） | 阿岩的发小，同村长大，后来逃去了国外。信里说他过得不好——不知道是哪种不好，可能是吃不饱，也可能是想家。邮戳上的国家名这一带的人都认得，那意味着那个方向已经不太平了。他还能写信回来，说明还活着。这在这个年头，已经算好消息。 |
+| **writer_voice_note_key**（≥30 字） | 语速快，字迹潦草。像在追着什么写，怕写慢了就来不及。 |
+| **key_image_keys** | foreign_postmark, hasty_handwriting |
+| **theme_tags** | distance, separation |
+| **family_relations** | friend → ayan (public: true) |
+| **leaves_day** | -1（永远不在镇上） |
+| **leaves_trigger_by_letter** | 空 |
+| **leave_reason_key** | — |
+| **arc_id** | 空 |
+| **emotional_tone** | resigned（释然）— 过得不好但还在写信 |
+
+#### 3. 老奶奶（grandma）
+
+| 字段 | 值 |
+|---|---|
+| **id** | grandma |
+| **display_name_key** | resident.grandma.name → 解析为 "老奶奶" |
+| **home_location** | LocationID.GRANDMA_HOUSE（**Proposed — scene-management D2 待锁定**） |
+| **status** | present |
+| **subtext_about_them_key**（≥40 字） | 老奶奶不识字，但她每次都先把择菜的手在围裙上擦干净，然后摸信封。她不识字不代表她不懂。她懂的是——孙娃儿还记得她。每次我念完信，她不说别的，只说谢谢。声音很轻，但很稳。菜地里的白菜长得比什么都好，那是她的回信方式。 |
+| **writer_voice_note_key**（≥30 字） | 说话慢，句末常带"哎"；声音轻但稳，像风吹不散的东西。 |
+| **key_image_keys** | vegetable_garden, apron, reading_aloud |
+| **theme_tags** | vegetable_garden, illiteracy |
+| **family_relations** | parent → grandson (public: true)（孙子参战未归） |
+| **leaves_day** | -1（永久居民） |
+| **leaves_trigger_by_letter** | 空 |
+| **leave_reason_key** | — |
+| **arc_id** | 空 |
+| **emotional_tone** | tender（温柔）— 代念的温度 |
+
+#### 4. 孙子（grandson）
+
+| 字段 | 值 |
+|---|---|
+| **id** | grandson |
+| **display_name_key** | resident.grandson.name → 解析为 "孙子" |
+| **home_location** | LocationID.FRONT_LINE（**Proposed — 非可行走叙事标记**） |
+| **status** | left（参战未归） |
+| **subtext_about_them_key**（≥40 字） | 孙子参战前写了这封信，落款日期是去年冬天。信走了多久才到，没人算得清。他在信里说伙食不错让奶奶别担心，但他大概不知道奶奶不识字——信需要邮差来念。他说"别担心我"，这是战场上年轻人唯一能说的话。 |
+| **writer_voice_note_key**（≥30 字） | 字迹工整但用力过重，像在纸上刻字。年轻人的认真。 |
+| **key_image_keys** | heavy_strokes, new_year_date |
+| **theme_tags** | letter, youth |
+| **family_relations** | child → grandma (public: true) |
+| **leaves_day** | -1（战前就已离开） |
+| **leaves_trigger_by_letter** | 空 |
+| **leave_reason_key** | — |
+| **arc_id** | 空 |
+| **emotional_tone** | quietly_hopeful（静默希望）— "别担心我"背后的希望 |
+
+#### 5. 妻子（wife）
+
+| 字段 | 值 |
+|---|---|
+| **id** | wife |
+| **display_name_key** | resident.wife.name → 解析为 "妻子" |
+| **home_location** | LocationID.ABANDONED_HOUSE（**Proposed — scene-management D2 待锁定**） |
+| **status** | left（逃亡两年余） |
+| **subtext_about_them_key**（≥40 字） | 妻子搬走两年了，也许更久。巷尾的空屋门没锁——早就没锁了。灶台上一只锈锅，墙上一只空钩子。她大概不知道丈夫写了那封道歉信，信卡在分拣机夹缝多年才被发现。即使她收到，也来不及了——战前的道歉，在战争之后抵达。 |
+| **writer_voice_note_key**（≥30 字） | （仅通过信件间接呈现）沉默型人格；离开是冷静的决定而非冲动。 |
+| **key_image_keys** | rusty_pot, empty_hook, drawer |
+| **theme_tags** | absence |
+| **family_relations** | spouse → husband (public: false)（邮差从信中推知） |
+| **leaves_day** | -1（两年前已离开） |
+| **leaves_trigger_by_letter** | 空 |
+| **leave_reason_key** | — |
+| **arc_id** | 空 |
+| **emotional_tone** | unresolved（心结）— 道歉信未达 |
+
+#### 6. 丈夫（husband）
+
+| 字段 | 值 |
+|---|---|
+| **id** | husband |
+| **display_name_key** | resident.husband.name → 解析为 "丈夫" |
+| **home_location** | LocationID.FRONT_LINE（**Proposed — 非可行走叙事标记**） |
+| **status** | left（估计已上战场） |
+| **subtext_about_them_key**（≥40 字） | 丈夫在战前写了这封道歉信，信的开头一句是"上次吵架，是我先固执的"。字写得很慢很稳，每一笔都像怕弄醒什么人。他提到了生日蛋糕、抽屉第二格的礼物。他不知道信卡在分拣机多年，不知道妻子已经搬走。这封信的重量不在于写了什么，在于写的时候他还以为一切会回来。 |
+| **writer_voice_note_key**（≥30 字） | 字迹慢且稳；用词直白但有温度。像在写一封他确定会被读到的信。 |
+| **key_image_keys** | slow_strokes, birthday_cake, drawer_second_slot |
+| **theme_tags** | apology, birthday |
+| **family_relations** | spouse → wife (public: true)（信中直接道歉） |
+| **leaves_day** | -1（战前就已离开） |
+| **leaves_trigger_by_letter** | 空 |
+| **leave_reason_key** | — |
+| **arc_id** | 空 |
+| **emotional_tone** | tender（温柔）— 道歉信的温度 |
+
+### Postman×Recipient 关系矩阵（MVCS 初始值）
+
+> 每条 entry 的 note_key 从 monologue-samples-s1.md 的邮差视角提取，
+> relationship_tone 复用 letter-data postman_relationship_to_recipient 6 enum。
+
+| # | sender_id | recipient_id | relationship_tone | note_key（≥30 字 i18n 文本） |
+|---|---|---|---|---|
+| 1 | the_postman | ayan | respect | 阿岩不说谢谢，我也从来不等。他开门一寸，我看一眼腿，他看一眼信。我们之间不需要多说什么——半扇门就是我们打招呼的方式。他活得很硬，我尊重这种硬。 |
+| 2 | the_postman | ayan_friend | pity | 发小的信走了那么远才到，信封上全是转手的邮戳。我不认识这个人，但阿岩认识。我每次把信递进去，都在想——这封信比我跑过的任何路都远。 |
+| 3 | the_postman | grandma | fond | 老奶奶每次都先把围裙擦干净。她不识字，但她知道信是好的。我蹲在门槛上给她念信，这成了我每周最安静的几分钟。她的菜地比什么都长得好。 |
+| 4 | the_postman | grandson | pity | 这孩子参战前写的信，落款是去年冬天。信走了多久才到，没人算得清。他让奶奶别担心——但他大概不知道奶奶不识字，信要靠我来念。 |
+| 5 | the_postman | wife | neutral | 空屋的门没锁。灶台上有锈锅，墙上有空钩子。这封信地址对不上，人也早不在了。我不知道她搬去了哪里——这一带搬走的人，都没有留下地址。 |
+| 6 | the_postman | husband | owe | 这封道歉信卡在分拣机夹缝多年才被发现。我替一个不在了的人道歉，替一个不在了的人说生日快乐。这不在我的工作范围内，但有些信，不该留在机器里。 |
+
+### family_relations 互指验证
+
+| A→B | B→A | 一致性 |
+|---|---|---|
+| ayan_friend → ayan (friend) | ayan → ayan_friend（隐式，未显式声明——ayan 独居，发小在国外） | lint L9 warning（非对称 friend；写作者 ack） |
+| grandma → grandson (parent) | grandson → grandma (child) | 双向对称 |
+| wife → husband (spouse, public=false) | husband → wife (spouse, public=true) | 双向对称（public 不对称合法） |
+
+### LocationID 提案汇总
+
+| LocationID enum 值 | 关联居民 | 场景类型 | scene-management 状态 |
+|---|---|---|---|
+| LI_HOUSE_DOOR | ayan | walking（可行走门口） | **已声明**（scene-management.md Rule 2） |
+| GRANDMA_HOUSE | grandma | walking（可行走门口） | **Proposed** — scene-management D2 待锁定 |
+| ABANDONED_HOUSE | wife | walking（空屋，可进入） | **Proposed** — scene-management D2 待锁定 |
+| ABROAD | ayan_friend | 叙事标记（非行走） | **Proposed** — 需 scene-management 决定（Q-RP6） |
+| FRONT_LINE | grandson, husband | 叙事标记（非行走） | **Proposed** — 需 scene-management 决定（Q-RP6） |
+| POST_OFFICE | — | walking（邮局） | **已声明** |
+| FAMILY_HOME | 拾（邮差） | walking（邮差家） | **已声明** |
+| MOUNTAIN_TOP | — | walking | **已声明** |
+| RIVER_BANK | — | walking | **已声明** |
+
+### Open Questions 新增
+
+| 问题 | Owner | Deadline | 当前判断 |
+|---|---|---|---|
+| **Q-RP6**: ABROAD / FRONT_LINE 等叙事性 LocationID 如何在 scene-management 中处理？ | game-designer + godot-specialist | scene-management D2 锁定时 | 倾向 (a)：保留 enum 值，SceneManager LOCATION_PATHS 不映射即自动跳过 |
