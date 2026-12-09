@@ -1,322 +1,135 @@
-# 末班邮差 (Last Post)
+# Last Post (末班邮差)
 
-> A narrative walking game about a postman's final night before the end. Godot 4.6 / GDScript.
+> You are the last postman of a town that is slowly emptying. Every day you leave the post office on foot, deliver letters to the dwindling residents — listen to their stories, and in the journal you write each night on your way home, slowly hear your own heart. When the four seasons pass, you will have walked this town through one autumn.
 
 [![Tests](https://github.com/qingpu0204-ux/Last-Post/actions/workflows/tests.yml/badge.svg)](https://github.com/qingpu0204-ux/Last-Post/actions/workflows/tests.yml)
 
-Project state: **Pre-Production / VS Sprint 1**. See `production/session-state/active.md`.
+**Genre:** Warm narrative exploration / walking narrative / Slice-of-Life · **Single-player** · **Platform:** PC (Steam) · **Engine:** Godot 4.6 / GDScript
+**Session length:** About 30 minutes per in-game day; you can stop any time after writing the evening journal · **Price:** Premium, one-time purchase (planned)
+**Comparable titles:** Spiritfarer / To the Moon / Unpacking
+
+> Current status: **Pre-Production. Sprint 2 finished 10/10. Sprint 3 is planned, not yet started.** This is not yet a playable full game — the "Progress so far" section below states honestly where it stands.
 
 ---
 
-<p align="center">
-  <h1 align="center">Claude Code Game Studios</h1>
-  <p align="center">
-    Turn a single Claude Code session into a full game development studio.
-    <br />
-    49 agents. 72 skills. One coordinated AI team.
-  </p>
-</p>
+## Core Fantasy
 
-<p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT License"></a>
-  <a href=".claude/agents"><img src="https://img.shields.io/badge/agents-49-blueviolet" alt="49 Agents"></a>
-  <a href=".claude/skills"><img src="https://img.shields.io/badge/skills-72-green" alt="72 Skills"></a>
-  <a href=".claude/hooks"><img src="https://img.shields.io/badge/hooks-12-orange" alt="12 Hooks"></a>
-  <a href=".claude/rules"><img src="https://img.shields.io/badge/rules-11-red" alt="11 Rules"></a>
-  <a href="https://docs.anthropic.com/en/docs/claude-code"><img src="https://img.shields.io/badge/built%20for-Claude%20Code-f5f5f5?logo=anthropic" alt="Built for Claude Code"></a>
-  <a href="https://www.buymeacoffee.com/donchitos3"><img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Support%20this%20project-FFDD00?logo=buymeacoffee&logoColor=black" alt="Buy Me a Coffee"></a>
-  <a href="https://github.com/sponsors/Donchitos"><img src="https://img.shields.io/badge/GitHub%20Sponsors-Support%20this%20project-ea4aaa?logo=githubsponsors&logoColor=white" alt="GitHub Sponsors"></a>
-</p>
+> “这个小镇的记忆，现在住在我心里。”
+> "The memory of this town now lives inside me."
+
+You are not a hero. There is no skill tree and no combat. You have been left behind to do one gentle, important thing: deliver letters to where they belong. In a place that is disappearing, your presence itself is an act of resistance against forgetting.
+
+What the player gets is not a sense of victory, but the warm feeling of having been genuinely moved by something.
+
+**Protagonist:** Shi (拾, shí), the district postman of Wugang. He delivers letters; he does not write them.
+**World:** Wugang (雾港) — a small town winding down. It has an anti-war theme, but the word "war" is never written, and no real-world conflict is named.
 
 ---
 
-## Why This Exists
+## Core Loop
 
-Building a game solo with AI is powerful — but a single chat session has no structure. No one stops you from hardcoding magic numbers, skipping design docs, or writing spaghetti code. There's no QA pass, no design review, no one asking "does this actually fit the game's vision?"
+**30 seconds:** Walk → hear ambient sound (wind, footsteps, a dog barking in the distance) → see a landmark or a resident → pause or keep going → knock → deliver a letter → listen to a story.
 
-**Claude Code Game Studios** solves this by giving your AI session the structure of a real studio. Instead of one general-purpose assistant, you get 49 specialized agents organized into a studio hierarchy — directors who guard the vision, department leads who own their domains, and specialists who do the hands-on work. Each agent has defined responsibilities, escalation paths, and quality gates.
+**One letter (5–15 minutes):** Pick up letters at the post office → read the journal to learn about the recipient → plan a route → walk there → knock → dialogue scene → write down one line → next letter.
 
-The result: you still make every decision, but now you have a team that asks the right questions, catches mistakes early, and keeps your project organized from first brainstorm to launch.
+**One in-game day (30–90 minutes):** Leave home in the morning → deliver 3–5 letters during the day → return to the post office / cottage in the evening → make tea, light the lamp → write the journal → a new keepsake appears at home → sleep.
 
----
-
-## Table of Contents
-
-- [What's Included](#whats-included)
-- [Studio Hierarchy](#studio-hierarchy)
-- [Slash Commands](#slash-commands)
-- [Getting Started](#getting-started)
-- [Upgrading](#upgrading)
-- [Project Structure](#project-structure)
-- [How It Works](#how-it-works)
-- [Design Philosophy](#design-philosophy)
-- [Customization](#customization)
-- [Platform Support](#platform-support)
-- [Community](#community)
-- [Supporting This Project](#supporting-this-project)
-- [License](#license)
+**One season (autumn):** 20–25 in-game days. The geography becomes familiar, residents go from strangers to close acquaintances, the journal grows thicker, and the home fills up with memories. There is no fail state — a letter can be delivered late, skipped, or delivered to the wrong place, and every consequence is gently held.
 
 ---
 
-## What's Included
+## Systems
 
-| Category | Count | Description |
-|----------|-------|-------------|
-| **Agents** | 49 | Specialized subagents across design, programming, art, audio, narrative, QA, and production |
-| **Skills** | 72 | Slash commands for every workflow phase (`/start`, `/design-system`, `/create-epics`, `/create-stories`, `/dev-story`, `/story-done`, etc.) |
-| **Hooks** | 12 | Automated validation on commits, pushes, asset changes, session lifecycle, agent audit trail, and gap detection |
-| **Rules** | 11 | Path-scoped coding standards enforced when editing gameplay, engine, AI, UI, network code, and more |
-| **Templates** | 39 | Document templates for GDDs, UX specs, ADRs, sprint plans, HUD design, accessibility, and more |
+### Path Curation
+Route planning is the backbone of the gameplay, but "just picking a road" was not fun enough on its own — that was the playtest finding. The road itself has things happen on it. The town has real terrain (hills, water, distance), and every road is dotted with Path Events (micro-narratives on the path): today a cat appears at the alley entrance, tomorrow the red lantern at that doorway is torn, the day after a crack appears in the stone pavement. You do not walk the same road again because a mechanic forces you to, but because you want to see what is different today.
 
-## Studio Hierarchy
+### Letter Delivery & Dialogue
+Walk to the recipient's door and knock to trigger a dialogue scene. Each letter reveals a fragment of a person. Letters have a complete state machine: LOCKED / AVAILABLE_AT_OFFICE / IN_POSTMAN_BAG / DELIVERED_UNREAD / DELIVERED / RETURNED_TO_OFFICE / EXPIRED / ARCHIVED / UNREACHABLE — 9 states, 18 legal transitions. Planned scale: 10 residents × 20+ letters.
 
-Agents are organized into three tiers, matching how real studios operate:
+### Inner Monologue
+This is the core gameplay, not narrative decoration. Every night you write the journal at home, and the monologue is generated from that day's variables: the weather, who you delivered to, the recipients' states, keepsakes already triggered, and the resident mentioned last time. Sprint 1 delivered 5 monologue samples (A-Yan, the old grandmother, the empty house, along the coast, through the old town), which passed creative review.
 
+### Keepsakes
+Home remembers what you remembered for it. Every time you complete an important letter, a keepsake appears at home automatically — a coin, a photograph, a dried flower. You cannot build or place things yourself, but you can view a keepsake and re-trigger its monologue.
+
+### Weather & Season
+Autumn has 4–5 kinds of weather: sunny / overcast / rainy / foggy / first snow. Weather affects walking speed and visual atmosphere, but never punishes the player. There is also "emotional weather": the weather responds to the narrative rhythm — for example, a heavy letter triggers night rain.
+
+### Visuals: Warm Pixel
+One iron rule: **everything must glow.** The stove fire, the light in a window, the street lamp, the sunset — if a scene has no warm light source, it violates the visual anchor. Low-saturation autumn colours as the base (copper yellow / iron red / pine green / warm grey), 16×16 characters, 32×32 objects.
+
+---
+
+## Progress So Far (as of 2026-05-22, last commit)
+
+**Stage:** Pre-Production / Sprint 2 finished, Sprint 3 planned.
+
+| Sprint | Status |
+| --- | --- |
+| Sprint 1 | Done. World and characters locked, 5 monologue samples, DayManager and the letter state machine started |
+| Sprint 2 | **Done 10/10**: letter data expanded to 9 states, DayManager polished, minimal walkable scene prototype (home → path → 1 household door), Player Controller input abstraction, LetterDataSystem skeleton, Save/Load single-slot minimal implementation |
+| Sprint 3 (2026-05-23 → 2026-06-05) | **Planned, not started.** VS3-01 to VS3-11: route-planning GDD, letter-delivery dialogue GDD, LightingProfile encapsulation, warm-glow second review, inner-monologue GDD, LetterDataSystem boundary tests, SaveSystem atomic write + N=3 backup, and more |
+
+**Systems already implemented (with code and tests):**
+
+- `LetterData`: 9-state letter state machine, 32 tests
+- `DayManager`: DayPhase (6) / Season (4) / ListenerPriority (3), 19 tests
+- `LetterDataSystem`: letter unlock (L1) and expiry (L2) skeleton
+- `SaveSystem`: single-slot SaveData + 3 sub-Resources, 32 tests; atomic write and N=3 backup are not done yet (Sprint 3, VS3-07)
+- Minimal walkable scene prototype: home → path → 1 household door
+
+**Tests:** Full unit suite **147/147 passing** (at Sprint 2 close-out, Godot 4.6.2-stable, Windows x64). CI runs GdUnit4 tests on every push / PR to `main`.
+
+**Not done yet (stated honestly):** the full content for 10 residents and 20+ letters, the complete monologue system, all 11 tasks in Sprint 3, and any release build. Steam Deck on-device profiling has not been done either (VS2-10 was theoretical only).
+
+See `production/session-state/active.md` and `production/sprint-status.yaml` for details.
+
+---
+
+## How to Run
+
+### Requirements
+
+- Godot 4.6 (developed with Godot 4.6.2-stable)
+- Git
+
+### Run the game
+
+```bash
+git clone https://github.com/qingpu0204-ux/Last-Post.git
+cd Last-Post
 ```
-Tier 1 — Directors (Opus)
-  creative-director    technical-director    producer
 
-Tier 2 — Department Leads (Sonnet)
-  game-designer        lead-programmer       art-director
-  audio-director       narrative-director    qa-lead
-  release-manager      localization-lead
+Open `project.godot` with Godot 4.6 and press F5. This is a Pre-Production prototype, not a complete game.
 
-Tier 3 — Specialists (Sonnet/Haiku)
-  gameplay-programmer  engine-programmer     ai-programmer
-  network-programmer   tools-programmer      ui-programmer
-  systems-designer     level-designer        economy-designer
-  technical-artist     sound-designer        writer
-  world-builder        ux-designer           prototyper
-  performance-analyst  devops-engineer       analytics-engineer
-  security-engineer    qa-tester             accessibility-specialist
-  live-ops-designer    community-manager
-```
+### Run the tests
 
-### Engine Specialists
+Tests use GdUnit4 and cover `tests/unit` and `tests/integration`. CI (`.github/workflows/tests.yml`) runs the same suite with Godot 4.6 on every push / PR to `main`; locally, run them from the GdUnit4 test panel in the Godot editor.
 
-The template includes agent sets for all three major engines. Use the set that matches your project:
-
-| Engine | Lead Agent | Sub-Specialists |
-|--------|-----------|-----------------|
-| **Godot 4** | `godot-specialist` | GDScript, Shaders, GDExtension |
-| **Unity** | `unity-specialist` | DOTS/ECS, Shaders/VFX, Addressables, UI Toolkit |
-| **Unreal Engine 5** | `unreal-specialist` | GAS, Blueprints, Replication, UMG/CommonUI |
-
-## Slash Commands
-
-Type `/` in Claude Code to access all 72 skills:
-
-**Onboarding & Navigation**
-`/start` `/help` `/project-stage-detect` `/setup-engine` `/adopt`
-
-**Game Design**
-`/brainstorm` `/map-systems` `/design-system` `/quick-design` `/review-all-gdds` `/propagate-design-change`
-
-**Art & Assets**
-`/art-bible` `/asset-spec` `/asset-audit`
-
-**UX & Interface Design**
-`/ux-design` `/ux-review`
-
-**Architecture**
-`/create-architecture` `/architecture-decision` `/architecture-review` `/create-control-manifest`
-
-**Stories & Sprints**
-`/create-epics` `/create-stories` `/dev-story` `/sprint-plan` `/sprint-status` `/story-readiness` `/story-done` `/estimate`
-
-**Reviews & Analysis**
-`/design-review` `/code-review` `/balance-check` `/content-audit` `/scope-check` `/perf-profile` `/tech-debt` `/gate-check` `/consistency-check`
-
-**QA & Testing**
-`/qa-plan` `/smoke-check` `/soak-test` `/regression-suite` `/test-setup` `/test-helpers` `/test-evidence-review` `/test-flakiness` `/skill-test` `/skill-improve`
-
-**Production**
-`/milestone-review` `/retrospective` `/bug-report` `/bug-triage` `/reverse-document` `/playtest-report`
-
-**Release**
-`/release-checklist` `/launch-checklist` `/changelog` `/patch-notes` `/hotfix`
-
-**Creative & Content**
-`/prototype` `/onboard` `/localize`
-
-**Team Orchestration** (coordinate multiple agents on a single feature)
-`/team-combat` `/team-narrative` `/team-ui` `/team-release` `/team-polish` `/team-audio` `/team-level` `/team-live-ops` `/team-qa`
-
-## Getting Started
-
-### Prerequisites
-
-- [Git](https://git-scm.com/)
-- [Claude Code](https://docs.anthropic.com/en/docs/claude-code) (`npm install -g @anthropic-ai/claude-code`)
-- **Recommended**: [jq](https://jqlang.github.io/jq/) (for hook validation) and Python 3 (for JSON validation)
-
-All hooks fail gracefully if optional tools are missing — nothing breaks, you just lose validation.
-
-### Setup
-
-1. **Clone or use as template**:
-   ```bash
-   git clone https://github.com/Donchitos/Claude-Code-Game-Studios.git my-game
-   cd my-game
-   ```
-
-2. **Open Claude Code** and start a session:
-   ```bash
-   claude
-   ```
-
-3. **Run `/start`** — the system asks where you are (no idea, vague concept,
-   clear design, existing work) and guides you to the right workflow. No assumptions.
-
-   Or jump directly to a specific skill if you already know what you need:
-   - `/brainstorm` — explore game ideas from scratch
-   - `/setup-engine godot 4.6` — configure your engine if you already know
-   - `/project-stage-detect` — analyze an existing project
-
-## Upgrading
-
-Already using an older version of this template? See [UPGRADING.md](UPGRADING.md)
-for step-by-step migration instructions, a breakdown of what changed between
-versions, and which files are safe to overwrite vs. which need a manual merge.
+---
 
 ## Project Structure
 
 ```
-CLAUDE.md                           # Master configuration
-.claude/
-  settings.json                     # Hooks, permissions, safety rules
-  agents/                           # 49 agent definitions (markdown + YAML frontmatter)
-  skills/                           # 72 slash commands (subdirectory per skill)
-  hooks/                            # 12 hook scripts (bash, cross-platform)
-  rules/                            # 11 path-scoped coding standards
-  statusline.sh                     # Status line script (context%, model, stage, epic breadcrumb)
-  docs/
-    workflow-catalog.yaml           # 7-phase pipeline definition (read by /help)
-    templates/                      # 39 document templates
-src/                                # Game source code
-assets/                             # Art, audio, VFX, shaders, data files
-design/                             # GDDs, narrative docs, level designs
-docs/                               # Technical documentation and ADRs
-tests/                              # Test suites (unit, integration, performance, playtest)
-tools/                              # Build and pipeline tools
-prototypes/                         # Throwaway prototypes (isolated from src/)
-production/                         # Sprint plans, milestones, release tracking
+project.godot                 # Godot project entry point
+src/                          # Game source code (GDScript)
+  core/                       # DayManager, SaveSystem, and other core systems
+  data/                       # LetterData, SaveData, and other data layers
+  gameplay/                   # Gameplay systems (placeholder)
+  ui/                         # UI components (placeholder)
+assets/                       # Art, audio, VFX, and data files
+design/                       # GDDs, narrative docs, and level design
+docs/                         # Technical docs and ADRs
+tests/                        # GdUnit4 tests (unit / integration)
+prototypes/                   # Throwaway prototypes (isolated from src/)
+production/                   # Sprint plans, progress, QA, and release tracking
+.claude/                      # Development workflow configuration (see credits below)
 ```
 
-## How It Works
-
-### Agent Coordination
-
-Agents follow a structured delegation model:
-
-1. **Vertical delegation** — directors delegate to leads, leads delegate to specialists
-2. **Horizontal consultation** — same-tier agents can consult each other but can't make binding cross-domain decisions
-3. **Conflict resolution** — disagreements escalate up to the shared parent (`creative-director` for design, `technical-director` for technical)
-4. **Change propagation** — cross-department changes are coordinated by `producer`
-5. **Domain boundaries** — agents don't modify files outside their domain without explicit delegation
-
-### Collaborative, Not Autonomous
-
-This is **not** an auto-pilot system. Every agent follows a strict collaboration protocol:
-
-1. **Ask** — agents ask questions before proposing solutions
-2. **Present options** — agents show 2-4 options with pros/cons
-3. **You decide** — the user always makes the call
-4. **Draft** — agents show work before finalizing
-5. **Approve** — nothing gets written without your sign-off
-
-You stay in control. The agents provide structure and expertise, not autonomy.
-
-### Automated Safety
-
-**Hooks** run automatically on every session:
-
-| Hook | Trigger | What It Does |
-|------|---------|--------------|
-| `validate-commit.sh` | PreToolUse (Bash) | Checks for hardcoded values, TODO format, JSON validity, design doc sections — exits early if the command is not `git commit` |
-| `validate-push.sh` | PreToolUse (Bash) | Warns on pushes to protected branches — exits early if the command is not `git push` |
-| `validate-assets.sh` | PostToolUse (Write/Edit) | Validates naming conventions and JSON structure — exits early if the file is not in `assets/` |
-| `session-start.sh` | Session open | Shows current branch and recent commits for orientation |
-| `detect-gaps.sh` | Session open | Detects fresh projects (suggests `/start`) and missing design docs when code or prototypes exist |
-| `pre-compact.sh` | Before compaction | Preserves session progress notes |
-| `post-compact.sh` | After compaction | Reminds Claude to restore session state from `active.md` |
-| `notify.sh` | Notification event | Shows Windows toast notification via PowerShell |
-| `session-stop.sh` | Session close | Archives `active.md` to session log and records git activity |
-| `log-agent.sh` | Agent spawned | Audit trail start — logs subagent invocation |
-| `log-agent-stop.sh` | Agent stops | Audit trail stop — completes subagent record |
-| `validate-skill-change.sh` | PostToolUse (Write/Edit) | Advises running `/skill-test` after any `.claude/skills/` change |
-
-> **Note**: `validate-commit.sh`, `validate-assets.sh`, and `validate-skill-change.sh` fire on every Bash/Write tool call and exit immediately (exit 0) when the command or file path is not relevant. This is normal hook behavior — not a performance concern.
-
-**Permission rules** in `settings.json` auto-allow safe operations (git status, test runs) and block dangerous ones (force push, `rm -rf`, reading `.env` files).
-
-### Path-Scoped Rules
-
-Coding standards are automatically enforced based on file location:
-
-| Path | Enforces |
-|------|----------|
-| `src/gameplay/**` | Data-driven values, delta time usage, no UI references |
-| `src/core/**` | Zero allocations in hot paths, thread safety, API stability |
-| `src/ai/**` | Performance budgets, debuggability, data-driven parameters |
-| `src/networking/**` | Server-authoritative, versioned messages, security |
-| `src/ui/**` | No game state ownership, localization-ready, accessibility |
-| `design/gdd/**` | Required 8 sections, formula format, edge cases |
-| `tests/**` | Test naming, coverage requirements, fixture patterns |
-| `prototypes/**` | Relaxed standards, README required, hypothesis documented |
-
-## Design Philosophy
-
-This template is grounded in professional game development practices:
-
-- **MDA Framework** — Mechanics, Dynamics, Aesthetics analysis for game design
-- **Self-Determination Theory** — Autonomy, Competence, Relatedness for player motivation
-- **Flow State Design** — Challenge-skill balance for player engagement
-- **Bartle Player Types** — Audience targeting and validation
-- **Verification-Driven Development** — Tests first, then implementation
-
-## Customization
-
-This is a **template**, not a locked framework. Everything is meant to be customized:
-
-- **Add/remove agents** — delete agent files you don't need, add new ones for your domains
-- **Edit agent prompts** — tune agent behavior, add project-specific knowledge
-- **Modify skills** — adjust workflows to match your team's process
-- **Add rules** — create new path-scoped rules for your project's directory structure
-- **Tune hooks** — adjust validation strictness, add new checks
-- **Pick your engine** — use the Godot, Unity, or Unreal agent set (or none)
-- **Set review intensity** — `full` (all director gates), `lean` (phase gates only), or `solo` (none). Set during `/start` or edit `production/review-mode.txt`. Override per-run with `--review solo` on any skill.
-
-## Platform Support
-
-Tested on **Windows 10** with Git Bash. All hooks use POSIX-compatible patterns (`grep -E`, not `grep -P`) and include fallbacks for missing tools. Works on macOS and Linux without modification.
-
-## Community
-
-- **Discussions** — [GitHub Discussions](https://github.com/Donchitos/Claude-Code-Game-Studios/discussions) for questions, ideas, and showcasing what you've built
-- **Issues** — [Bug reports and feature requests](https://github.com/Donchitos/Claude-Code-Game-Studios/issues)
-
 ---
 
-## Supporting This Project
+## Credits
 
-Claude Code Game Studios is free and open source. If it saves you time or helps you ship your game, consider supporting continued development:
+This project was set up with the [Claude Code Game Studios](https://github.com/Donchitos/Claude-Code-Game-Studios) template: 49 specialised agents, 72 slash commands, 12 hooks, and 11 path-scoped rules, used for design review, sprint management, and QA. The template provides only the workflow — the game's design, narrative, and code are this repository's own.
 
-<p>
-  <a href="https://www.buymeacoffee.com/donchitos3"><img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black" alt="Buy Me a Coffee"></a>
-  &nbsp;
-  <a href="https://github.com/sponsors/Donchitos"><img src="https://img.shields.io/badge/GitHub%20Sponsors-ea4aaa?style=for-the-badge&logo=githubsponsors&logoColor=white" alt="GitHub Sponsors"></a>
-</p>
-
-- **[Buy Me a Coffee](https://www.buymeacoffee.com/donchitos3)** — one-time support
-- **[GitHub Sponsors](https://github.com/sponsors/Donchitos)** — recurring support through GitHub
-
-Sponsorships help fund time spent maintaining skills, adding new agents, keeping up with Claude Code and engine API changes, and responding to community issues.
-
----
-
-*Built for Claude Code. Maintained and extended — contributions welcome via [GitHub Discussions](https://github.com/Donchitos/Claude-Code-Game-Studios/discussions).*
-
-## License
-
-MIT License. See [LICENSE](LICENSE) for details.
+License: MIT, see [LICENSE](LICENSE).
